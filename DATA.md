@@ -1,0 +1,207 @@
+# Data for the Redcliffe to Tangalooma crossing
+
+Researched 28 December 2026. **Not for navigation.** Downloads were approved and made the same day; raw files are in `data/raw` and stay out of the repository.
+
+Labels: **Measured** (instrument or survey), **Modelled** (published model or prediction), **Estimated** (worked out or judged here).
+"Read directly" means the source record, file or database was opened. "From a search summary" means it still needs checking at the source.
+
+## Common grid
+- Map projection: GDA2020 / MGA zone 56 (EPSG:7856), metres. Local origin E 524000, N 6991200. Area 51.2 km square.
+- Vertical datum: mean sea level (MSL), as the seabed grid uses it. Land in AHD and tides in LAT are converted to it.
+- Straight-line crossing: 26.05 km. Computed from chosen end points 27.228 S 153.115 E and 27.178 S 153.372 E.
+
+## Seabed and land
+| Source | Label | Resolution | Date | Datum | Licence | Status |
+|---|---|---|---|---|---|---|
+| AusBathyTopo Great Barrier Reef, [2020 edition](https://files.ausseabed.gov.au/survey/Great%20Barrier%20Reef%20Bathymetry%202020%2030m.zip), tile D, Geoscience Australia / James Cook University | Measured, gridded from sonar, lidar, charts and satellite | 30 m | 2020; sources from 1967 on | WGS84, approximately MSL | CC BY 4.0, read on the [2017 record](https://pid.geoscience.gov.au/dataset/ga/115066) | **Used**, for sea floor and land. 973 MB, checksum matched. Resampled to 25 m |
+| [Offshore Brisbane (Topas trials)](https://warehouse.ausseabed.gov.au/geoserver/wms?service=wms&request=getcapabilities) | Measured, ship sonar | 5 m strips | 2004 | To confirm | To confirm | Extent box overlaps the crossing; real coverage not viewed |
+| Northern Great Barrier Reef transit survey, same server | Measured, ship sonar | 4 m strips | 2020 | To confirm | To confirm | As above |
+| [Approaches to Moreton Bay, SI 1021](https://data.gov.au/data/dataset/d8a62099-bdb4-4961-abac-4d3900224d16) | Measured | 30 m | 2023 | To confirm | Listed "not specified" | Stops at 26.947 S: ocean approach only, **not** the crossing |
+| [AusBathyTopo 250 m](https://ecat.ga.gov.au/geonetwork/srv/api/records/880dbb6c-411d-487e-bfe0-40ef167afbeb) | Measured, gridded | 250 m | 2024, superseded 2026 | About MSL (EPSG:5715) | CC BY 4.0, from a page summary | Cross-check only |
+| [DEA Intertidal](https://knowledge.dea.ga.gov.au/data/product/dea-intertidal/) | Modelled from satellite | 10 m | 2016-2024 | Modelled MSL | CC BY 4.0 | For beaches and drying banks. Published error 0.26 m where tides are small; murky water can be mapped as land |
+| [Moreton Bay council lidar 2019](https://www.data.gov.au/data/dataset/mbrc-2019-dem) | Measured | 1 m | 2018-2019 | AHD | Listed "not specified" | Redcliffe shoreline. From a search summary |
+| [Tsunami study depth grids](https://www.data.qld.gov.au/dataset/tsunami-modelling-along-the-east-queensland-coast-moreton-bay) | Modelled inputs | Not stated | 2019 | m AHD, MGA 56 | CC BY 4.0 | About 2.4 GB, by order. Fallback |
+
+**What the grid gives** (metres from mean sea level, computed here): lowest -69.96, highest 268.62 at Mt Tempest. Route depths roughly 5-23 m. Deepest inside the bay 45.3 m, at 27.137 S 153.352 E. A channel cuts diagonally through the northern banks at about 34 m (112 ft), at 27.081 S 153.309 E.
+
+## Land and sea floor colour
+[DEA Tidal Composites](https://knowledge.dea.ga.gov.au/), Sentinel-2, 2024 low tide, CC BY 4.0. **Measured** by satellite, sampled at 12.5 m. Under deep or murky water it shows the water, not the bottom, so the sea floor colour there is *estimated*.
+
+## Tangalooma Wrecks
+Line about 430 m long, from E 536448 N 6995663 to E 536522 N 6995239, read off the satellite picture (**measured**, to about 10 m). The 15 hull shapes and sizes are *invented* stand-ins.
+
+## Tides
+[Maritime Safety Queensland tidal planes 2026](https://www.msq.qld.gov.au/_/media/tmronline/msqinternet/msqfiles/home/tides/tidal-planes/2026-semidiurnal-tidal-planes.pdf), metres above LAT. **Modelled** (predictions from gauge records). Read directly.
+
+| Place | HAT | MHWS | MHWN | MSL | MLWN | MLWS | High / low against Brisbane Bar |
+|---|---|---|---|---|---|---|---|
+| Brisbane Bar | 2.78 | 2.22 | 1.84 | 1.32 | 0.81 | 0.42 | standard port |
+| Redcliffe | 2.67 | 2.13 | 1.76 | 1.16 | 0.78 | 0.41 | 0 / 0 min |
+| East Channel | 2.64 | 2.11 | 1.75 | 1.25 | 0.77 | 0.40 | -22 / -28 min |
+| Tangalooma | 2.56 | 2.05 | 1.70 | 1.20 | 0.78 | 0.43 | -23 / -27 min |
+
+The Tide menu's fixed levels use Redcliffe's figures on the mainland side and Tangalooma's by the island, sliding between them across the bay.
+
+Brisbane Bar gauge recordings (**Measured**) and interval predictions to 2027 (**Modelled**) are on [Queensland open data](https://www.data.qld.gov.au/dataset/brisbane-bar-tide-gauge-archived-interval-recordings), CC BY 4.0.
+
+## Currents
+[Brisbane Airport runway study, volume C3](https://www.bne.com.au/sites/default/files/docs/BNR_EIS_MDP_C3_Coastal_Processes.pdf), read directly. Used as a reference to check against; the document itself is not reused.
+- Peak spring currents 0.8-1.0 m/s at Middle Banks and East Channel. **Measured**, September 2005. Flood slightly stronger than ebb. (The report prints the unit as m3/s, clearly meaning m/s.)
+- Commonly 0.5-1.0 m/s across the northern banks.
+- Bed friction (Manning n): 0.020 on banks, 0.027 in channels with dunes. **Modelled**, by calibration.
+- No open, gridded current dataset was found. We would compute our own.
+
+## Waves
+**Redcliffe buoy**, 8.7 km north-east of Redcliffe, [Queensland open data](https://data.qld.gov.au/dataset/coastal-data-system-historical-wave-data/resource/880b6170-6a1a-4e44-b763-c822fe0eb1da), CC BY 4.0. **Measured**, 19 Oct 2000 to 24 Jun 2010. The figures below were computed from 153,569 valid records in the live database, with no quality filtering. The portal warns that the database may not hold every row of the file.
+
+| | 10% | Median | 90% | 99% |
+|---|---|---|---|---|
+| Significant wave height (m) | 0.14 | 0.33 | 0.64 | 0.96 |
+| Peak period (s) | 2.1 | 2.9 | 4.1 | - |
+
+- Largest recorded significant height 2.67 m. Not checked for instrument error.
+- Median peak period grows with height: 2.4 s below 0.25 m, 3.8 s at 0.75-1.0 m, 4.2 s at 1.0-1.25 m. This is the short, steep chop the brief describes.
+- Middle Banks, 1980-84 (**Measured**, runway study): rarely above 1.1-1.2 m and 5-6 s. Swell longer than 7 s is almost always under 0.2 m.
+- Calibration storm, April 1984: 21 m/s south-westerly, buoy at 27 12' 34.62" S, 153 20' 45.42" E.
+
+**North Moreton Bay buoy** (ocean side, 26.90 S 153.28 E, 35 m deep), [2010-2026](https://www.data.qld.gov.au/dataset/coastal-data-system-waves-north-moreton), CC BY 4.0, **Measured**, includes direction. Supplies the swell entering from the north.
+
+## Wind
+- Bureau of Meteorology stations: Redcliffe jetty, Spitfire Channel, Inner Beacon, Banana Bank, Hope Banks, Cape Moreton. **Measured**. Cape Moreton sits on a clifftop at about 100 m, so it reads higher than the bay. From a search summary.
+- The Bureau refuses automated access, so no wind figures are recorded here. Its [copyright page](https://www.bom.gov.au/copyright) appears to use CC BY 4.0; long histories may carry other terms.
+
+### Live weather
+[Open-Meteo](https://open-meteo.com/) forecast and [marine](https://open-meteo.com/en/docs/marine-weather-api) services, [CC BY 4.0, free for non-commercial use](https://open-meteo.com/en/terms). **Modelled**, hourly, yesterday to six days ahead, fetched when the page opens and every half hour. Weather for 27.20 S 153.25 E (the bay), swell for 27.10 S 153.60 E (offshore). Only those fixed places are sent.
+- Straight from the service: wind, its direction, rain, cloud share, swell.
+- **Estimated** from its figures: gust strength, cloud base (125 m for each degree between air and dew point), cloud tops, shower peaks (4 times the hour's rain), haze from its visibility.
+- Thunderstorms are not placed: the forecast says there may be one, not where. Heavy rain and tall cloud stand in for them.
+
+## Water clarity
+| Quantity | West | East | Label and source |
+|---|---|---|---|
+| Secchi depth (how deep a white disc stays visible) | about 1.5 m, Bramble and Deception Bays | about 5.5 m, Eastern Banks | Measured, 2015. [Study](https://www.mdpi.com/2072-4292/14/3/609), from a search summary |
+| Turbidity | Bramble Bay median 2.1-2.6 NTU, 90% level 24-25 NTU | - | Measured 2014-15, [raw and unvalidated](https://www.data.qld.gov.au/dataset/bramble-bay-water-quality-monitoring-data-historical), CC BY 4.0. Computed here. Contains negative readings |
+| Chlorophyll | Bramble Bay median 2.1-2.8 ug/L | - | As above |
+| Water quality objectives | 6 NTU, 2 ug/L | 1 NTU, 1 ug/L | **Targets, not measurements.** [Moreton Bay Foundation](https://moretonbayfoundation.org/articles/water-quality-in-moreton-bay-and-its-catchment-change-over-20-years/) |
+
+- Bay-wide monitoring spreadsheet, published by [Unitywater](https://www.data.qld.gov.au/dataset/unitywater-mid-month-monitoring), CC BY 4.0, **measured**, March 2000 to May 2024. Only 8 sites fall in our area and all are western. Bay site E00916: median Secchi 1.4 m (227 readings), 4 NTU, chlorophyll 2.1 ug/L. E00919: 1.6 m (243), 4 NTU, 1.6 ug/L.
+- **No eastern sites**, so the clear end still rests on the published study above, and the shape of the change between them is *estimated*.
+- Colour from dissolved organic matter varied about five-fold across the bay after the 2011 flood: [Oubelkheir 2014](https://agupubs.onlinelibrary.wiley.com/doi/full/10.1002/2014JC010205).
+
+## Tools
+- SWAN 41.51 wave model, [GPL v3 or later](https://swanmodel.sourceforge.io/support/license.htm), Windows build 3.2 MB. Run offline only; only its output maps would ship.
+
+## Light and waves used in milestone (b)
+- Rayleigh and ozone values: standard published clear-sky figures (Bruneton 2017 and Hillaire 2020), from memory of those papers, not re-read. **Modelled.**
+- Aerosol depth 0.06: **estimated**, a clear maritime day.
+- JONSWAP, TMA, Donelan-Banner and Cox-Munk formulas: standard published laws, from memory. The results are checked against the Redcliffe buoy.
+- Mid-bay water colour: **estimated** from the user's own video, comparing the water with the white hull in the same frame. The camera's processing is unknown.
+- Preset winds, fetches and swell: **estimated**.
+
+## Sea floor types (milestone c)
+Downloaded 28 December 2026 from the Seamap Australia server (IMAS, University of Tasmania), longitude and latitude (EPSG:4326). Built by `tools/build_habitat.py` on a 25 m grid. **Measured**, except where noted.
+| What | Source | Licence |
+|---|---|---|
+| Seagrass, 2015: where | [Kovacs and others 2021](https://doi.pangaea.de/10.1594/PANGAEA.937501) | CC BY 4.0, read on the record |
+| Seagrass, 2011: how thick | [Roelfsema and others](https://researchdata.edu.au/habitat-map-seagrass-bay-2011/1730433) | CC BY 4.0 on this record. [Another copy](https://obis.org/dataset/5ae675a3-ecff-436f-b30f-93fd7faa5e2d) says non-commercial: settle before any commercial use |
+| Coral, 2004 | [Queensland Government](https://researchdata.edu.au/moreton-bay-coral-2004/968317) | CC BY 4.0 |
+| Reef around the inner islands, 2015-16 | [Roelfsema and others](https://researchdata.edu.au/benthic-inventory-reefal-bay-australia/2292006) | CC BY 4.0 |
+| Reef, rock and mud, whole bay, 2008 | [Moreton Bay broadscale habitats](https://metadata.imas.utas.edu.au/geonetwork/srv/api/records/806decf7-1260-44b8-b5a0-cc96a746cedc), Queensland Government | CC BY 4.0, read on the record |
+| Flinders Reef | Ecological assessment (UniDive, UQ), Seamap Australia | Licence not found, so **left out** since 29 December 2026 |
+
+- The user remembers weed near Kooringal and Deception Bay, a rocky reef off Scarborough Point, and mud up to about the green marker there. The maps agree on the weed, reef and mud. The marker's position was not found; the mud edge is the state map's.
+- Where 2015 shows seagrass but 2011 gives no cover, 37% is **assumed**.
+
+## Water types (milestone c)
+- **Pattern of silt:** red light in the satellite picture over water too deep to show its floor. **Measured, one clear day.** Filled in over shallows: **estimated**.
+- **Amounts:** scaled to Secchi depths: 1.4 m at site E00916 (**measured**, 227 readings) and 5.5 m inside Moreton Island (published study). In the clearest water, near the island, the satellite's own value counts for up to half: **estimated**, to fit the user's memory. Taken at face value the picture would give 6.5 m off Redcliffe; that is the "Clear day" choice.
+- Absorption of pure water (Pope and Fry 1997), light loss with depth (Lee 2005), Secchi (Lee 2015), light by direction (Tyler 1960): published laws **from memory**, not re-read.
+- Stain and the way algae follow silt: **estimated**.
+- **Refitted to four of the user's phone photos, 28 December 2026.** Our water was about twice as bright as theirs, and greener. Changed, all **estimated**: silt throws 0.009 of its scattered light backwards (was 0.018) and absorbs 0.018 (was 0.03); stain off Redcliffe 0.15 per metre (was 0.35); clear water now starts near Pearl Channel. The Secchi readings off Redcliffe still fit; off Tangalooma the model gives 6.9 m against 5.5 published. Phones raise blue, so the colours were matched only roughly. Where the photos were taken is not known.
+
+## Trees (milestone c2)
+Built by `tools/build_trees.py`. Height and cover are from the map, kind from the state's vegetation map. The place of each single tree, its shape and its colour are **invented** to fit. Crown widths are **estimated**.
+| What | Source | Licence as listed |
+|---|---|---|
+| Tree height and cover, about 1 m on Moreton Island, 27 m on the mainland | [Meta and WRI canopy height](https://registry.opendata.aws/dataforgood-fb-forests/) | CC BY 4.0, read on the record. **Modelled** from satellite pictures of several years. Only our area was fetched (81 MB) |
+| Kind of vegetation | [Queensland regional ecosystems](https://researchdata.edu.au/queensland-regional-ecosystems/2991553) | CC BY 3.0 AU on one record, "not specified" on another |
+
+## Tide, current, waves, mud and marks (milestone d)
+| What | Source | Kind |
+|---|---|---|
+| Tide at Brisbane Bar | 43 sun and moon parts fitted by `tools/build_tide.py` to the official 2025 and 2026 predictions (CC BY 4.0) | **modelled**, checked against the 2025 gauge |
+| Tide elsewhere, and currents | our own depth-averaged model, 200 m cells, `tools/tide_model.mjs`, on the 30 m seabed grid. Bed roughness 0.024 chosen between published values | **modelled**, twice-a-day tide only; daily tides reuse its pattern |
+| Wave height | Young and Verhagen (1996) growth law along rays, from memory | **modelled** |
+| Wave period | fitted to the Redcliffe buoy, 2000 to 2010 | **measured** there, assumed elsewhere |
+| Direction spread | [Ewans (1998)](https://data-ww3.ifremer.fr/BIB/Ewans_JPO1998.pdf); formula from memory. Two-way short waves in enclosed water also in [Young and others (1995)](https://data-ww3.ifremer.fr/BIB/Young_etal_JGR1995.pdf) | **published** |
+| Local wind makes the bay's waves; swell is mostly lost on the entrance shoals | [Northern Moreton Bay shoreline study](https://www.moretonbay.qld.gov.au/files/assets/public/services/publications/northern-moreton-bay-semp-stage1-contemporary-shoreline-processes.pdf), search extract only | **published** |
+| Weather presets, gusts, shelter | | **estimated** |
+| Mud lifting and sinking | usual laboratory ranges | **estimated**, no local check |
+| Boulders | placed only where the habitat map has rock | **invented** |
+| 427 beacons and buoys | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL: credit, and share changes to the data | **as mapped**, not an official list. Sizes and heights **estimated** |
+
+The state's own [navigation aids file](https://www.data.qld.gov.au/dataset/maritime-safety-queensland-series) (5 August 2019, CC BY 3.0) exists but could not be fetched automatically. **Not for navigation.**
+
+## Weather and clouds (milestone d2)
+All pages below were read as search extracts only, not opened in full.
+| What | Source | Kind |
+|---|---|---|
+| December at Brisbane Aero: 3 pm wind 24.7 km/h (6.9 m/s), cloud 4.2 eighths at 3 pm and 4.5 at 9 am, 121.2 mm of rain, 9.0 days of 1 mm or more | [Bureau of Meteorology, station 040842](https://www.bom.gov.au/climate/averages/tables/cw_040842_All.shtml) | **measured** there, assumed for the bay |
+| North-east sea breeze, south-east showers strongest overnight and in the morning, afternoon storms | [CASA Brisbane guide](https://www.casa.gov.au/node/165867) | **published** |
+| Big storms come mid-afternoon, often with a south-east change | [Soderholm and others](https://connectsci.au/es/article/69/1/239/73618/High-impact-thunderstorms-of-the-Brisbane), [University of Queensland](https://news.uq.edu.au/node/120084) | **published** |
+| Hour-by-hour days, cloud heights, haze, and each storm's path, size, towers, anvil, rain and gust | `src/sim/weather.ts` | **estimated**, typical days and not any real day |
+| Light lost in rain by rain rate, light spread in cloud, several-times scattering (Wrenninge) | standard laws from memory | **approximated** |
+| Shapes of clouds, places of raindrops, times of lightning | made from noise | **invented** |
+
+## Night
+- Moon: main terms of Meeus, Astronomical Algorithms, ch. 47. Moonlight against phase: Allen. Twilight light levels: standard tables. Town glow: Walker 1977. All **from memory**; the moon checked against Meeus's worked example. 
+- Stars: [Yale Bright Star Catalogue, 5th revised edition](http://tdc-www.harvard.edu/catalogs/bsc5.html), Hoffleit and Warren 1991, **measured**. 9,096 stars to about magnitude 6.5, positions for 2000 moved on to 2027. Fetched 28 December 2026 with the user's approval, 590 kB, packed to 73 kB by `tools/build_stars.py`. The files state no licence; check before any commercial use. 310 stars have no colour given and are drawn a plain white (**estimated**).
+- Populations: rounded, **from memory**. Lamp strength, cloud brightness over towns and the port's share: **estimated**. See `docs/night.md`.
+
+## Boat in the water
+- Hull lift and drag, propeller stream, rudder, bow-wave rule (Noblesse): standard formulas, **from memory**. Weight, engine, propeller, rudder and how fast mud lifts: **estimated**. Draft 1.6 m: **remembered** by the user. See `docs/milestone-e.md`.
+
+## Anchor and crab pots
+| What | Label | From |
+|---|---|---|
+| Chain hangs in its true curve; its pull on her follows | calculated | standard formula |
+| Holding, in anchor weights: sand 28, mud 11, rock 7, and 55% less in weed | **estimated** | test results vary widely: [mud](https://practical-sailor.com/?p=57611), [sand](https://www.practical-sailor.com/?p=5109); gain from more chain: [US Sailing study](https://www.ussailing.org/wp-content/uploads/2018/04/anchor-study.pdf) |
+| Windlass 0.3 m/s up, 1.1 m/s down, stalls at 900 kg | **estimated** | |
+| Where the 381 pots lie, in 2.4 to 11 m of water | **invented** | kept out of the harbour and 130 m clear of shipping marks |
+| Floats light-coloured and at least 15 cm across | published | [Queensland rules](https://www.qld.gov.au/recreation/activities/boating-fishing/rec-fishing/rules/equipment) |
+| A turning propeller picks up a line within 0.6 m; cutting it takes 25 s | **estimated** | |
+
+## Scarborough Boat Harbour
+Built by `tools/build_harbour.py` from an extract of OpenStreetMap fetched on 28 December 2026. **© OpenStreetMap contributors, ODbL 1.0**: `harbour.json`, `harbour.bin`, `harbour-ground.jpg` and the harbour's part of `heights.bin` are made from it, and the ODbL covers that data when it is passed on.
+| What | Label | From |
+|---|---|---|
+| Shoreline, breakwaters, main pontoons, wharf, ramps, buildings, roads, car parks | mapped | OpenStreetMap |
+| Berths wanted: 235 main marina, 118 boat club, 74 Redcliffe Marina | published | [CruisersWiki](https://www.CruisersWiki.org/wiki/Scarborough,_Queensland), [noonsite](https://www.noonsite.com/?p=58643), [TMR](https://www.tmr.qld.gov.au/Community-and-environment/Property-information/Transport-and-Main-Roads-property/Properties-for-rent/Redcliffe-Marina) |
+| Berths drawn: 196, 118, 74 | made here | as many as fit along the mapped pontoons; the main marina is 39 short |
+| 35 t travel lift, fuel dock, trawlers unloading at the southern wharf | published | [noonsite](https://www.noonsite.com/business/scarborough-marina/), [Morgans](https://www.visitmoretonbayregion.com.au/directory/morgans-seafood) |
+| Marked channel: 3.0 m below mean sea level, about 1.8 m at the lowest tide | **the user's memory** | "at low tide it was like 1.8 metres in the channel, it may have been dredged since". A 2014 note gives 3 m as the least at the entrance, tide not stated ([Coastal Cruising Club](https://www.coastalcruisingclub.org/port-scarborough)) |
+| Basin: 2.9 m below mean sea level | **estimated** from a published average of 2 m at mean low springs | [Coastal Cruising Club, 2014](https://www.coastalcruisingclub.org/port-scarborough) |
+| Shoal along the rock wall: at its foot 1.45 m below mean sea level at the west end, 0.6 m further east, 0.35 m at the beach, deepening 0.62 m in every 100 m out | **estimated** to fit the user's knowledge: very shallow, drying further east, not to be crossed near the wall by a boat drawing 1.6 m | the 30 m survey grid has 3 to 5 m against the wall, taken here for the blur of a coarse grid. No sounding was found |
+| Quay 2.3 m above mean sea level | **estimated** | |
+| Building heights and walls, finger pontoons, piles, lamps, cars, armour rocks, every boat | **invented** to fit | |
+| Share of the waves that get inside: 12% | **estimated** | |
+
+Planned works are in the state's [draft master plan, June 2024](https://tmr.qld.gov.au/_/media/projects/s/scarborough-boat-harbour/scarborough-boat-harbour-revised-draft-master-plan.pdf?sc_lang=en). None of them is drawn.
+
+## Local knowledge from the user (28 December 2026)
+- **Channel between the wrecks and the beach: about 45 ft (13.7 m) at its deepest.** The survey grid gave 8 to 9 m there, because 30 m cells smooth out so narrow a channel. `tools/build_channel.py` deepens the grid to 13.7 m, taken as below mean sea level. The shape is the survey's, the depth is **local knowledge**, not a survey.
+- **The bottom cannot be seen at that depth.** Checked against our water: see `docs/milestone-c2.md`.
+- **Colour changes once past Pearl Channel and is deep blue close to Moreton Island.** Our water was too green there because brown river stain was tied to silt. It follows salinity instead (Oubelkheir 2014), so it now falls away faster on the ocean side. How fast is **estimated**.
+
+- **Photos of the bay (28 December 2026), kept private.** Layered cloud with dark flat bases over almost calm water, with the port's cranes on the horizon; a bank of cumulus with the Glass House Mountains behind a low shore; long silky ripples in light air; Redcliffe with its red cliffs and Norfolk pines under a heavy sky. Four more from Redcliffe beach with a cyclone approaching: brown water, surf, foam and rock walls. What they show is in PLAN.md under "Shore break in a blow".
+
+## Gaps
+1. **Eastern water clarity** has no station data in the files found.
+2. **Pearl Channel.** Remembered by the user as about 100 ft deep, and as the place where the water changes colour. Position not confirmed: a gazetteer gives 27.083 S 153.317 E (rounded), a [fishing guide](https://www.fishingspots.com.au/s/pearl-channel/) 27.165 S 153.244 E, about 11 km apart. The grid has a 112 ft channel at 27.12 S 153.35 E. The satellite's silt drops by about half near 153.28 to 153.29 E, between 27.12 and 27.15 S, which fits the user's memory.
+3. **The banks move.** A grid built from 1967-2017 surveys will not match any one year.
+4. **LAT to AHD** offset at each site is not confirmed.
+5. **Spectral absorption and scattering** measurements for the bay were not found in open form. Values would be *estimated* from Secchi depth, turbidity and chlorophyll.
+6. **Wind**: only December means at Brisbane Aero so far (see weather, milestone d2), read from search extracts. Station records on the bay need fetching by hand. No cloud base heights were found.
+7. **Sand waves** up to 0.24 m high are *invented* below 0.8 m depth, with an off switch. 30 m survey cells cannot show them.
+8. **Buildings** are missing, except round Scarborough harbour. The harbour's depths are remembered or estimated: the official chart (AU5236P2) or a survey by the state would settle them.
+9. **Seabed type** (sand, mud, seagrass) has not been researched yet.

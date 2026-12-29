@@ -1,0 +1,11 @@
+node_modules
+dist
+data/raw
+data/work
+__pycache__
+
+# Films made by tools/promo.js
+promo/
+
+# The packed Windows program, made by npm run app
+release/

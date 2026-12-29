@@ -1,0 +1,16 @@
+// Packs the finished build as a Windows program with Electron, and zips it. Run by `npm run app`.
+import { execFileSync } from 'node:child_process'
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { packager } from '@electron/packager'
+if (!existsSync('dist/index.html')) throw new Error('Run `npm run build` first.')
+const out = resolve('release'), from = join(out, 'source'), zip = join(out, 'moreton-bay-windows.zip'), own = JSON.parse(readFileSync('package.json', 'utf8'))
+for (const old of [from, zip, join(out, 'Moreton Bay-win32-x64')]) rmSync(old, { recursive: true, force: true }); mkdirSync(from, { recursive: true })
+cpSync('dist', join(from, 'bay'), { recursive: true }); copyFileSync('electron/main.cjs', join(from, 'main.cjs'))
+writeFileSync(join(from, 'package.json'), JSON.stringify({ name: own.name, productName: 'Moreton Bay', version: own.version, main: 'main.cjs' }))
+const [folder] = await packager({ dir: from, out, name: 'Moreton Bay', platform: 'win32', arch: 'x64', asar: true, prune: false, overwrite: true, quiet: true, electronVersion: JSON.parse(readFileSync('node_modules/electron/package.json', 'utf8')).version, win32metadata: { CompanyName: 'Moreton Bay', FileDescription: 'Moreton Bay', ProductName: 'Moreton Bay' } })
+for (const f of readdirSync(join(folder, 'locales'))) if (f !== 'en-US.pak') rmSync(join(folder, 'locales', f))
+copyFileSync('node_modules/three/LICENSE', join(folder, 'three.js licence.txt')); copyFileSync('DATA.md', join(folder, 'Data sources and licences.md'))
+writeFileSync(join(folder, 'Read me first.txt'), ['MORETON BAY', '', 'Double-click "Moreton Bay.exe". Keep it in this folder with the other files.', 'F11 or Alt+Enter fills the screen. F2 opens the development switches. H hides the menus.', '', 'NOT FOR NAVIGATION. Depths, marks and berths are simplified, and some are estimated.', '', 'Windows may say it does not know the publisher, because the program is not signed.', 'If you trust where you got it: More info, then Run anyway.', ''].join('\r\n'))
+execFileSync(join(process.env.SystemRoot ?? 'C:/Windows', 'System32/tar.exe'), ['-a', '-c', '-f', zip, ...readdirSync(folder)], { cwd: folder, stdio: 'inherit' })
+rmSync(from, { recursive: true, force: true }); console.log(`${folder}\n${zip}  ${(statSync(zip).size / 1e6).toFixed(1)} MB`)
