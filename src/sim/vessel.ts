@@ -170,7 +170,7 @@ export class Vessel {
     if (this.fouled) X -= 160 * u * Math.abs(u) + 250 * clamp(u, -1, 1)        // towing somebody's crab pot by the propeller (estimated)
     // The anchor. The chain's weight does most of the work: she has to lift it off the bottom before she pulls on the anchor itself, and an upward pull breaks it out.
     const A = this.anchor, gear = d.tackle; if (gear && (A.out > 0 || A.want > 0)) {
-      const [px, py, pz] = this.world(gear.x, gear.y, gear.z), pulls = A.want < A.out - 0.01, w1 = gear.chain * G * 0.87, stuck = pulls && A.hang.pull + A.hang.top > 9000; if (!stuck) A.out = clamp(A.out + clamp(A.want - A.out, -0.3 * h, 1.1 * h), 0, gear.long)        // the windlass: brake let go going down, slow coming up, and stalled by a hard pull (speeds and strength estimated)
+      const [px, py, pz] = this.world(gear.x, gear.y, gear.z), pulls = A.want < A.out - 0.01, w1 = gear.chain * G * 0.87, stuck = pulls && A.hang.pull + A.hang.top > 9000; if (!stuck) A.out = clamp(A.out + clamp(A.want - A.out, -0.6 * h, 1.1 * h), 0, gear.long)        // the windlass: brake let go going down, slow coming up, and stalled by a hard pull (speeds and strength estimated)
       if (A.down) {
         const high = Math.max(py - A.y, 0.1), dx = A.x - px, dz = A.z - pz, far = Math.max(Math.hypot(dx, dz), 1e-3), H = hang(high, far, A.out, w1, A.hang)
         if (pulls && A.out < high + 0.4) { A.down = false; A.set = 0; A.drag = 0; H.pull = 0 } else {

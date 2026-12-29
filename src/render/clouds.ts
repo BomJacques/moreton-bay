@@ -10,7 +10,7 @@ import { CLOUD_TILE, CN, heading, shapeAt, stormAt, type Storm, type Weather } f
 import { U, dome, ground, airBetween, airThrough, groundAt, sky, domeRay, domeUV, underTowns } from './shared.ts'
 type N = any
 export const VN = 96
-const W = 4096, H = 1024, STRIPS = 64, SW = 64, SH = 32, GROUND = 768, FW = 512, FH = 128, STORMS = 5, HIGH = 9000
+const W = 4096, H = 1024, STRIPS = 64, SW = 64, SH = 32, GROUND = 768, FW = 512, FH = 128, STORMS = 5, HIGH = 9000, /** Where a row of the sky map is as tall as a column is wide: height up the map. */ QUARTER_ROW = 0.5
 const half = (w: number, h: number, mips = false) => new THREE.RenderTarget(w, h, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, generateMipmaps: mips, minFilter: mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, magFilter: THREE.LinearFilter, colorSpace: THREE.NoColorSpace, wrapS: THREE.RepeatWrapping })
 export class Clouds {
   /** Frozen while one map of the sky is drawn, so that its strips fit together. */
@@ -64,9 +64,10 @@ export class Clouds {
       return cum
     }
     const SIGMA = 0.034                                                        // light lost per metre in thick cumulus: 20 to 100 per km is usual; estimated
-    const rainAt = (xz: N): N => { let r: N = u.shower.mul(smoothstep(float(1).sub(u.cover.mul(0.15)), 1, lay(xz))); for (const s of this.storms) r = r.add(s.how.y.mul(s.at.w).mul(smoothstep(0.25, 0.85, xz.sub(s.at.xy).length().div(s.at.z)).oneMinus())); return r }
+    const rainAt = (xz: N, soft: N = float(0)): N => { let r: N = u.shower.mul(smoothstep(float(1).sub(u.cover.mul(mix(float(0.15), float(0.4), soft))), mix(float(1), float(1.25), soft), lay(xz))); for (const s of this.storms) r = r.add(s.how.y.mul(s.at.w).mul(smoothstep(0.25, 0.85, xz.sub(s.at.xy).length().div(s.at.z)).oneMinus())); return r }
     // Falling rain leans back along the wind, thickens and thins in uneven swathes, and in places dries up before it lands.
-    const rainUp = (xz: N, y: N): N => { const q = xz.add(u.wind.mul(y.max(0)).mul(0.09)) as N, s = q.sub(u.shift), n = lump(vec3(s.x.div(5200), y.div(7000), s.y.div(5200))).g as N, big = lump(vec3(s.x.div(17000), 0.37, s.y.div(17000))).r as N, ends = smoothstep(big.mul(-900).add(420), big.mul(-900).add(1100), y) as N; return rainAt(q).mul(smoothstep(0.2, 0.75, n).mul(1.15).add(0.25)).mul(mix(ends, float(1), smoothstep(0.3, 0.6, big))) }
+    // soft: 0 near, 1 far off, where the steps are longer than a shower is wide and its edges would break up into a dark hatching: there it goes over to an even veil.
+    const rainUp = (xz: N, y: N, soft: N): N => { const q = xz.add(u.wind.mul(y.max(0)).mul(0.09)) as N, s = q.sub(u.shift), n = mix(lump(vec3(s.x.div(5200), y.div(7000), s.y.div(5200))).g, float(0.45), soft) as N, big = lump(vec3(s.x.div(17000), 0.37, s.y.div(17000))).r as N, ends = smoothstep(big.mul(-900).add(420), big.mul(-900).add(1100), y) as N; return rainAt(q, soft).mul(smoothstep(0.2, 0.75, n).mul(1.15).add(0.25)).mul(mix(ends, float(1), smoothstep(0.3, 0.6, big))) }
     const hg = (g: number, c: N): N => float((1 - g * g) / (4 * Math.PI)).div(float(1 + g * g).sub(c.mul(2 * g)).pow(1.5))
     const R = SIGHT_RADIUS
 
@@ -78,13 +79,15 @@ export class Clouds {
       const isLow = e.lessThan(u.base), isHigh = e.greaterThan(u.peak), t0 = select(isLow, up(u.base), select(isHigh, cut(u.peak), float(0))).toVar(), t1 = select(isLow, up(u.peak), min(cut(u.base), select(isHigh, cut(u.peak).add(120000), up(u.peak)))).min(170000).toVar()
       const E = U.sunHigh as N, bright = U.clear.div(Math.PI) as N, floorLight = U.clear.add(U.sunHigh.mul(max(u.sun.y, 0))).mul(0.06 / Math.PI) as N
       const add = (S: N, tau: N, t: N) => { const k = exp(tau.negate()).oneMinus().mul(T); L.addAssign(S.mul(k)); far.addAssign(t.mul(k)); got.addAssign(k); T.mulAssign(exp(tau.negate())) }
-      // Rain between the eye and the cloud base.
-      If(u.shower.greaterThan(0.01).or(u.any.greaterThan(0.5)).and(isLow), () => { const end = min(t0, 60000).toVar(); Loop(40, ({ i }: N) => { const a = float(i).add(noise).div(40), t = a.mul(a).mul(end), dt = a.mul(2 / 40).mul(end), r = rainUp(u.eye.xz.add(dir.xz.mul(t)), alt(t)); If(r.greaterThan(0.05), () => { add(U.veil, r.pow(0.63).mul(0.365 / 1000).mul(dt), t) }) }) })
-      const t = t0.add(noise.mul(max(float(40), t0.mul(0.012)))).toVar()
+      // Rain between the eye and the cloud base. Seen from far off it is part of the cloud: the grey of the cloud's underside, darkest where it hangs from it, soft at the sides and thinning on the way down (after photographs of rain shafts, at the user's request).
+      const under = bright.mul(0.72 * 0.28 * 0.7).add(floorLight) as N
+      If(u.shower.greaterThan(0.01).or(u.any.greaterThan(0.5)).and(isLow), () => { const end = min(t0, 60000).toVar(); Loop(64, ({ i }: N) => { const a = float(i).add(noise).div(64), t = a.mul(a).mul(end), dt = a.mul(2 / 64).mul(end), r = rainUp(u.eye.xz.add(dir.xz.mul(t)), alt(t), smoothstep(9000, 30000, t)).mul(smoothstep(60000, 38000, t)).toVar(); If(r.greaterThan(0.05), () => { const off = smoothstep(2500, 16000, t), k = r.pow(0.63).mul(0.365) as N; add(mix(U.veil, under, off), k.div(k.mul(off).mul(2.2).add(1)).mul(mix(float(1), smoothstep(-0.15, 1, alt(t).div(u.base)), off)).mul(dt).div(1000), t) }) }) })
+      const t = t0.add(noise.mul(max(float(40), t0.mul(0.012)))).toVar(), clear = float(0).toVar()
       Loop(190, () => {
         If(t.greaterThan(t1).or(T.lessThan(0.012)), () => { Break() })
         const y = alt(t).toVar(), p = vec3(u.eye.x.add(dir.x.mul(t)), y, u.eye.z.add(dir.z.mul(t))).toVar(), w = wants(p.xz, y).toVar(), dt = max(float(24), t.mul(0.0048)).toVar()
-        If(max(w.x, w.y).greaterThan(0.02), () => {
+        // Coming on cloud after a long stride through clear air, go back and find its edge, or far clouds get ragged, hatched edges.
+        If(max(w.x, w.y).greaterThan(0.02).and(clear.greaterThan(0.5)), () => { clear.assign(0); dt.assign(max(float(90), t.mul(0.021)).mul(-0.85)) }).ElseIf(max(w.x, w.y).greaterThan(0.02), () => {
           const d = thick(p, w, true, t).toVar()
           If(d.greaterThan(0.01), () => {
             // Follow the light back towards the sun, in steps that double.
@@ -94,7 +97,7 @@ export class Clouds {
             const tallness = y.sub(u.base).div(select(w.y.greaterThan(w.x), u.peak, u.top).sub(u.base)).clamp(0, 1) as N, open = mix(float(0.28), float(1), sqrt(tallness)).mul(mix(float(1), float(0.55), w.y.mul(tallness.oneMinus())))
             add(E.mul(S).mul(1.55).add(bright.mul(0.72).mul(open).mul(d.mul(-0.45).add(1))).add(floorLight.mul(tallness.oneMinus())).add(underTowns(p.xz).mul(exp(tallness.mul(-3)))), d.mul(SIGMA).mul(dt), t)
           }).Else(() => { dt.mulAssign(2) })
-        }).Else(() => { dt.assign(max(float(90), t.mul(0.021))) })
+        }).Else(() => { clear.assign(1); dt.assign(max(float(90), t.mul(0.021))) })
         t.addAssign(dt)
       })
       // Thin ice cloud, a single sheet, stretched along its wind.
@@ -108,7 +111,9 @@ export class Clouds {
     const calm = (t: N, k: number): N => {
       const q = this.slid[k], dir = domeRay(at) as N, f = (q.far.sample(at) as N).level(0) as N, level = u.base.sub(this.eyeNow.y).abs().add(200).div(dir.y.abs().max(0.004)).min(60000) as N
       const D = mix(level, f.x.div(f.y.max(1e-4)).mul(1000), smoothstep(0.004, 0.03, f.y)).max(300) as N, high = smoothstep(6000, 8000, D.mul(dir.y).add(this.eyeNow.y)) as N, was = this.eyeNow.sub(q.eye).add(dir.mul(D)).sub(vec3(q.by.x, 0, q.by.y).mul(high.mul(0.6).add(1))) as N, at0 = domeUV(was.normalize()).toVar() as N
-      let s: N = vec4(0); for (const [x, y] of [[-0.75, -0.5], [0.5, -0.75], [0.75, 0.5], [-0.5, 0.75]]) s = s.add(t.sample(at0.add(vec2(x / W, y / H))).level(0)); return s.mul(0.25) }
+      // Near the horizon the map's rows lie far closer together than its columns, so the smoothing reaches over more of them there, with four taps more.
+      const tall = float(QUARTER_ROW).div(at0.y.max(0.02)).clamp(1, 9) as N, s = vec4(0).toVar() as N, tap = (x: number, y: number) => { s.addAssign(t.sample(at0.add(vec2(x / W, tall.mul(y / H)))).level(0)) }
+      for (const [x, y] of [[-0.75, -0.5], [0.5, -0.75], [0.75, 0.5], [-0.5, 0.75]]) tap(x, y); If(at0.y.lessThan(0.4).and(U.over.lessThan(0.5)), () => { for (const [x, y] of [[-1.75, 0.35], [1.75, -0.35], [0.3, -1.6], [-0.3, 1.6]]) tap(x, y); s.mulAssign(0.5) }); return s.mul(0.25) }
     this.blend = scene(Fn(() => mix(calm(this.a, 0), calm(this.b, 1), this.fade))())
     for (const m of this.maps) this.about.set(m, { far: half(FW, FH), x: 0, z: 0, eye: new THREE.Vector3() })
     this.shrink = scene(Fn(() => { const d = domeRay(at), c = (texture(this.shown.texture, at) as N).level(6); return vec4(sky(d).mul(c.a).add(c.rgb), 1) })())

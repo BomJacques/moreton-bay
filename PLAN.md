@@ -101,6 +101,8 @@ Container ships keeping to the real shipping channels, other sailing boats, and 
 
 **(h2) Handling and seamanship:** a working anchor (chain, scope, holding by kind of bottom, dragging, swinging to tide and wind; an anchor light at night); fenders; crab pot floats that foul the propeller if run over; how fast she feels, checked against the speedo, the eye's height and the width of view.
 
+**(i) was built on 29 December 2026:** see `docs/traffic.md`. Left over: a live feed of ships.
+
 **(i) Traffic:** boats leaving and entering Scarborough harbour, sailing and fishing on the bay; container ships in the channel; aircraft lights coming in to Brisbane Airport from the north at night.
 
 **(j) was built on 29 December 2026:** see `docs/weather-systems.md`. Left over: the shore break in a blow.

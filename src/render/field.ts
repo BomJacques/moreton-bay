@@ -11,13 +11,14 @@ import type { Waves } from './waves.ts'
 import type { Caps } from './caps.ts'
 import type { Close } from './close.ts'
 import type { Wake } from './wake.ts'
+import type { Trains } from './traffic.ts'
 type N = any
 export class Field {
   waves: N = uniform(1); ripples: N = uniform(1)
   /** The eye in world metres. Its own number, because the light maps are drawn by another camera. */
   eye: N = uniform(new THREE.Vector2())
   offs: N[]; texel: number[]; w: Waves
-  land: THREE.DataTexture; close?: Close; wake?: Wake; caps?: Caps; private laceAt: N = uniform(new THREE.Vector2()); private laceX: N = uniform(new THREE.Vector2(1, 0)); private laceY: N = uniform(new THREE.Vector2(0, 1)); private mapped: Float32Array<ArrayBufferLike> = new Float32Array(0)
+  land: THREE.DataTexture; close?: Close; wake?: Wake; /** Waves and wash of the other vessels. */ trains?: Trains; caps?: Caps; private laceAt: N = uniform(new THREE.Vector2()); private laceX: N = uniform(new THREE.Vector2(1, 0)); private laceY: N = uniform(new THREE.Vector2(0, 1)); private mapped: Float32Array<ArrayBufferLike> = new Float32Array(0)
   private map: THREE.DataTexture; gusts: THREE.DataTexture
   /** Wind over open water, how strong the gusts are, and where the gust pattern has been carried to. */
   wind: N = uniform(5); gust: N = uniform(0.3); puffs: N = uniform(1); private tile: N = uniform(4000); private ga: N = uniform(new THREE.Vector2()); private gb: N = uniform(new THREE.Vector2()); private refWind: N = uniform(5)
@@ -68,7 +69,7 @@ export class Field {
   }
   lod = (size: N, c: number): N => log2(float(size).div(this.texel[c])).max(0)
   /** Height of the long waves alone, without the simulated water: what drives it from outside. */
-  far = (p: N): N => { const cm = this.calm(p), get = (q: N): N => { let m: N = vec3(0); for (let c = 0; c < 2; c++) m = m.add(this.two((v: N) => this.w.move(c, v).level(this.lod(0.5, c)).xyz, q, c)); return m.mul(cm) }; return this.wake ? get(p.sub(get(p).xz)).y.add(this.wake.wavesAt(p).x) : get(p.sub(get(p).xz)).y }
+  far = (p: N): N => { const cm = this.calm(p), get = (q: N): N => { let m: N = vec3(0); for (let c = 0; c < 2; c++) m = m.add(this.two((v: N) => this.w.move(c, v).level(this.lod(0.5, c)).xyz, q, c)); return m.mul(cm) }; const own = get(p.sub(get(p).xz)).y.add(this.trains ? this.trains.at(p, float(0.5)).x : 0) as N; return this.wake ? own.add(this.wake.wavesAt(p).x) : own }
   /** Froth on the water, 0 to 1. Only where the water is simulated, for now. */
   froth = (p: N, size: N): N => this.close ? this.close.read(p, size).y.mul(this.close.read(p, size).z) : float(0)
   /** Depth of water here: the simulated depth where there is one, else tide above bed. */
@@ -76,8 +77,9 @@ export class Field {
   /** Where the water starting at p has moved to, for detail of about this size in metres. */
   move = (p: N, size: N, bands = 3, cm: N = this.calm(p)): N => {
     const rp = bands > 2 ? this.ripple(p).mul(this.ripples) : 0; let m: N = vec3(0)
-    for (let c = 0; c < bands; c++) m = m.add(this.two((v: N) => this.w.move(c, v).level(this.lod(size, c)).xyz, p, c).mul(c < 2 ? cm : rp)); if (!this.close) return m
+    for (let c = 0; c < bands; c++) m = m.add(this.two((v: N) => this.w.move(c, v).level(this.lod(size, c)).xyz, p, c).mul(c < 2 ? cm : rp)); if (!this.close) return this.trains ? m.add(vec3(0, this.trains.at(p, size).x, 0)) : m
     if (bands > 2 && this.wake) m = m.add(vec3(0, this.lifted(p), 0))
+    if (this.trains) m = m.add(vec3(0, this.trains.at(p, size).x.mul(bands > 2 ? this.close.read(p, 0.3).z.oneMinus() : 1), 0))
     const s = this.close.read(p, size); return bands > 2 ? this.blend(m, s, p, size, cm) : vec3(m.x.mul(s.z.oneMinus()), mix(m.y, s.x, s.z), m.z.mul(s.z.oneMinus()))
   }
   /** Simulated water takes the place of the long waves only; the ripples stay on top of it. */

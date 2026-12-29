@@ -195,6 +195,17 @@ Planned works are in the state's [draft master plan, June 2024](https://tmr.qld.
 
 - **Photos of the bay (28 December 2026), kept private.** Layered cloud with dark flat bases over almost calm water, with the port's cranes on the horizon; a bank of cumulus with the Glass House Mountains behind a low shore; long silky ripples in light air; Redcliffe with its red cliffs and Norfolk pines under a heavy sky. Four more from Redcliffe beach with a cyclone approaching: brown water, surf, foam and rock walls. What they show is in PLAN.md under "Shore break in a blow".
 
+## Ships, boats and aircraft (29 December 2026)
+| What | Kind | From |
+|---|---|---|
+| Line the ships follow | **estimated**, drawn between the real marks | marks as listed above |
+| Ship sizes, speeds, how often; small boats and their trips | sizes and speeds **estimated**, the rest **invented** | |
+| Brisbane Airport's place | published | the airport's published position |
+| Runway bearing, 25 degrees true | **estimated** | worked out from the runway number and the compass error |
+| How often aircraft come | **estimated** | |
+
+**Live ships, checked 29 December 2026:** [aisstream.io](https://aisstream.io) takes no new accounts and closes on 31 December 2026. [AISHub](https://www.aishub.net/join-us) is free only to those who share their own receiver. [VesselFinder](https://vesselfinder.com/realtime-ais-data) is paid. [AMSA](https://www.operations.amsa.gov.au/Spatial/DataServices/DigitalData) gives past months, not live. None is used.
+
 ## Gaps
 1. **Eastern water clarity** has no station data in the files found.
 2. **Pearl Channel.** Remembered by the user as about 100 ft deep, and as the place where the water changes colour. Position not confirmed: a gazetteer gives 27.083 S 153.317 E (rounded), a [fishing guide](https://www.fishingspots.com.au/s/pearl-channel/) 27.165 S 153.244 E, about 11 km apart. The grid has a 112 ft channel at 27.12 S 153.35 E. The satellite's silt drops by about half near 153.28 to 153.29 E, between 27.12 and 27.15 S, which fits the user's memory.

@@ -3,13 +3,13 @@ import * as THREE from 'three/webgpu'
 import { attribute, varying, vec2, vec3, vec4, float, uniform, select, normalize, positionWorld, cameraPosition, modelWorldMatrix, smoothstep, max, step, fract, floor, sin, cos, mix, dot, fwidth, reflect, mx_noise_float } from 'three/tsl'
 import type { Vessel } from '../sim/vessel.ts'
 import { U, lamps, lampLight, behindWater, curved, finish, litBy, skyNow, sunHere, trueHeight } from './shared.ts'
-type N = any; type V = [number, number, number]
-type Kind = 'yacht' | 'cruiser' | 'sports' | 'cat' | 'trawler' | 'guard'
+type N = any; export type V = [number, number, number]
+export type Kind = 'yacht' | 'cruiser' | 'sports' | 'cat' | 'trawler' | 'guard'
 export interface Plan { box: number[]; piers: { line: [number, number][]; w: number; float: boolean }[]; areas: { poly: [number, number][]; float: boolean }[]; fingers: number[][]; boats: [number, number, number, number, Kind][]; ashore: [number, number, number, number, Kind, number][]; piles: [number, number][]; buildings: { poly: [number, number][]; h: number; kind: string; ground: number }[]; cars: number[][]; rocks: number[][]; lamps: [number, number][]; tower: [number, number]; fuel: [number, number] }
 const CX = -13400, CZ = -900, DECK = 0.5          // a floating pontoon's deck stands half a metre out of the water
-const WHITE: V = [0.58, 0.58, 0.56], DARK: V = [0.012, 0.014, 0.017], STEEL: V = [0.42, 0.43, 0.44], CONCRETE: V = [0.36, 0.35, 0.33], RED: V = [0.22, 0.02, 0.016], TIMBER: V = [0.2, 0.14, 0.085], TINT: V = [-1, 0, 0], CLOTH: V = [-2, 0, 0]
+export const WHITE: V = [0.58, 0.58, 0.56], DARK: V = [0.012, 0.014, 0.017], STEEL: V = [0.42, 0.43, 0.44], CONCRETE: V = [0.36, 0.35, 0.33], RED: V = [0.22, 0.02, 0.016], TIMBER: V = [0.2, 0.14, 0.085], TINT: V = [-1, 0, 0], CLOTH: V = [-2, 0, 0]
 /** Surfaces: 0 dull paint, 1 glossy paint, 2 planks, 3 a wall with windows, 4 ribbed metal, 5 glass, 6 a lamp, 7 a wall with roller doors. */
-class Shape {
+export class Shape {
   pos: number[] = []; nor: number[] = []; col: number[] = []; feel: number[] = []; at: number[] = []; /** Metres added by the tide. */ afloat = 0
   tri(a: V, b: V, c: V, n: V[], paint: V, kind = 0, wire = 0, uv: number[] = [0, 0, 0, 0, 0, 0]) { for (const [i, p] of [a, b, c].entries()) { this.pos.push(...p); this.nor.push(...n[i]); this.col.push(...paint); this.feel.push(kind, wire, this.afloat); this.at.push(uv[i * 2], uv[i * 2 + 1]) } }
   quad(a: V, b: V, c: V, d: V, paint: V, kind = 0, uv?: number[], n?: V[]) { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]]; let f: V = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; const l = Math.hypot(...f) || 1; f = f.map(k => k / l) as V; const w = n ?? [f, f, f, f], t = uv ?? [0, 0, 0, 0, 0, 0, 0, 0]; this.tri(a, b, c, [w[0], w[1], w[2]], paint, kind, 0, [t[0], t[1], t[2], t[3], t[4], t[5]]); this.tri(a, c, d, [w[0], w[2], w[3]], paint, kind, 0, [t[0], t[1], t[4], t[5], t[6], t[7]]) }
@@ -34,9 +34,9 @@ class Shape {
   /** Turns the normals of the last n corners to face away from the middle of the outline they came from. */
   private flip(n: number) { for (let i = this.nor.length - n * 3; i < this.nor.length; i++) this.nor[i] = -this.nor[i] }
   /** A boat's hull, stern at -l / 2. Colours: topsides, the stripe under the deck edge, the bottom. */
-  hull(l: number, beam: number, bowUp: number, aftUp: number, deep: number, o: { side: V; stripe: V; bottom: V; deck: V; stern?: number; full?: number; z?: number }) {
-    const nx = 13, { stern = 0.78, full = 2.2, z = 0 } = o, rows = [0, 0.1, 0.34, 0.6, 0.66, 0.84, 1], half = (t: number) => beam / 2 * (t < 0.45 ? stern + (1 - stern) * Math.sin(t / 0.45 * Math.PI / 2) : 1 - ((t - 0.45) / 0.55) ** full), sheer = (t: number) => aftUp + (bowUp - aftUp) * t ** 1.8
-    const P = (i: number, r: number, s: number): V => { const t = i / nx, v = rows[r], top = sheer(t), y = v < 0.6 ? top * (1 - v / 0.6) : v < 0.66 ? -(v - 0.6) / 0.06 * 0.06 : -0.06 - (deep - 0.06) * ((v - 0.66) / 0.34) * (1 - t ** 6 * 0.75), k = v < 0.6 ? 1 - 0.1 * (v / 0.6) * (1 + 3.4 * t ** 3) : (0.9 - 0.34 * t ** 3) * (1 - Math.max((v - 0.66) / 0.34, 0) ** 2); return [(t - 0.5) * l + (v < 0.6 ? 0 : 0) - t ** 5 * l * 0.075 * Math.min(v / 0.6, 1.25), y, z + s * half(t) * Math.max(k, 0)] }
+  hull(l: number, beam: number, bowUp: number, aftUp: number, deep: number, o: { side: V; stripe: V; bottom: V; deck: V; stern?: number; full?: number; z?: number; rake?: number }) {
+    const nx = 13, { stern = 0.78, full = 2.2, z = 0, rake = 0.075 } = o, rows = [0, 0.1, 0.34, 0.6, 0.66, 0.84, 1], half = (t: number) => beam / 2 * (t < 0.45 ? stern + (1 - stern) * Math.sin(t / 0.45 * Math.PI / 2) : 1 - ((t - 0.45) / 0.55) ** full), sheer = (t: number) => aftUp + (bowUp - aftUp) * t ** 1.8
+    const P = (i: number, r: number, s: number): V => { const t = i / nx, v = rows[r], top = sheer(t), y = v < 0.6 ? top * (1 - v / 0.6) : v < 0.66 ? -(v - 0.6) / 0.06 * 0.06 : -0.06 - (deep - 0.06) * ((v - 0.66) / 0.34) * (1 - t ** 6 * 0.75), k = v < 0.6 ? 1 - 0.1 * (v / 0.6) * (1 + 3.4 * t ** 3) : (0.9 - 0.34 * t ** 3) * (1 - Math.max((v - 0.66) / 0.34, 0) ** 2); return [(t - 0.5) * l + (v < 0.6 ? 0 : 0) - t ** 5 * l * rake * Math.min(v / 0.6, 1.25), y, z + s * half(t) * Math.max(k, 0)] }
     for (const s of [-1, 1]) for (let i = 0; i < nx; i++) for (let r = 0; r + 1 < rows.length; r++) {
       const a = P(i, r, s), b = P(i + 1, r, s), c = P(i + 1, r + 1, s), d = P(i, r + 1, s), paint = r === 0 ? o.stripe : r < 3 ? o.side : r === 3 ? DARK : o.bottom, n = (I: number, R: number): V => { const e = P(Math.min(I + 1, nx), R, s), f = P(Math.max(I - 1, 0), R, s), g = P(I, Math.min(R + 1, 6), s), h = P(I, Math.max(R - 1, 0), s), u = [e[0] - f[0], e[1] - f[1], e[2] - f[2]], w = [g[0] - h[0], g[1] - h[1], g[2] - h[2]], q: V = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], m = (Math.hypot(...q) || 1) * s * (q[2] * s * s < 0 ? 1 : 1); const out: V = [q[0] / m, q[1] / m, q[2] / m]; return out[2] * s < 0 ? [-out[0], -out[1], -out[2]] : out }
       this.quad(a, b, c, d, paint, 1, undefined, [n(i, r), n(i + 1, r), n(i + 1, r + 1), n(i, r + 1)])
@@ -48,14 +48,14 @@ class Shape {
   geometry(g = new THREE.BufferGeometry()) { const set = (k: string, d: number[], n: number) => g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(d), n)); set('position', this.pos, 3); set('normal', this.nor, 3); set('paint', this.col, 3); set('feel', this.feel, 3); set('uv', this.at, 2); return g }
 }
 /** A colour packed into one number and out again: a surface may have eight streams of data and the boats need them all. */
-const tight = (r: number, g: number, b: number) => [r, g, b].reduce((s, v) => s * 256 + Math.round(Math.sqrt(v) * 255), 0)
-const loose = (v: N): N => { const r = floor(v.div(65536)), g = floor(v.sub(r.mul(65536)).div(256)), b = v.sub(r.mul(65536)).sub(g.mul(256)), c = vec3(r, g, b).div(255) as N; return c.mul(c) }
+export const tight = (r: number, g: number, b: number) => [r, g, b].reduce((s, v) => s * 256 + Math.round(Math.sqrt(v) * 255), 0)
+export const loose = (v: N): N => { const r = floor(v.div(65536)), g = floor(v.sub(r.mul(65536)).div(256)), b = v.sub(r.mul(65536)).sub(g.mul(256)), c = vec3(r, g, b).div(255) as N; return c.mul(c) }
 const signed = (p: [number, number][]) => p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1] }, 0)
 let seed = 77; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }, pick = <T,>(l: T[]) => l[Math.floor(rnd() * l.length)]
 /** Length each kind is drawn at; the ones in the berths are scaled from it. */
 const SIZE_OF: Record<Kind, number> = { yacht: 11, cruiser: 13, sports: 7.5, cat: 12, trawler: 16, guard: 10 }
 function rails(s: Shape, h: ReturnType<Shape['hull']>, from: number, to: number, up: number, n: number) { for (const z of [-1, 1]) { let last: V | null = null; for (let k = 0; k <= n; k++) { const t = from + (to - from) * k / n, a = h.edge(t, z), b = h.edge(t, z, up); s.rod(a, b, 0.012, STEEL, 1, 4); if (last) s.rod(last, b, 0.011, STEEL, 1, 4); last = b } } }
-function boat(kind: Kind, near: boolean): Shape {
+export function boat(kind: Kind, near: boolean): Shape {
   const s = new Shape(), l = SIZE_OF[kind], fine = near
   if (kind === 'yacht' || kind === 'cat') {
     const two = kind === 'cat', top = two ? 1.3 : 1.0, h = two ? [-2.6, 2.6].map(z => s.hull(l, 1.7, 1.5, 1.15, 0.5, { side: WHITE, stripe: TINT, bottom: RED, deck: WHITE, z, stern: 0.8 }))[0] : s.hull(l, 3.5, 1.35, 0.95, 0.6, { side: WHITE, stripe: TINT, bottom: RED, deck: [0.5, 0.5, 0.46], stern: 0.66 }), mast = l * 1.28, mx = two ? 0.6 : 1.1
