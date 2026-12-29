@@ -109,6 +109,8 @@ Container ships keeping to the real shipping channels, other sailing boats, and 
 
 **(j) Weather systems:** fronts, sea breeze and storm lines that build, cross and leave over hours; a warning before they arrive; sea and visibility that lag behind the wind; the approaching cyclone and the shore break in a blow, left over from (f).
 
+**(k) was built on 29 December 2026:** see `docs/life.md`. Left over: birds resting on the marks and in the harbour, bird calls.
+
 **(k) Birds and fish:** cormorants that fly high, sit low and dive; swallows skimming the water; pelicans; terns over baitfish; fish that jump at random at night, with rings and a glint of moonlight.
 
 **(l) Fishing:** rod and line from the ketch, bait and depth, fish by place, tide and hour, landing one. Which fish live where comes from published sources; size and bag limits are shown.

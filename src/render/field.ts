@@ -7,6 +7,7 @@ import { WN } from '../sim/wavefield.ts'
 import { GN, GUST_CELLS, RIPPLES_FROM, RIPPLES_FULL, gustTile, heading, type Weather } from '../sim/weather.ts'
 import { MIX, rippleWind } from '../sim/spectrum.ts'
 import { U, groundAt } from './shared.ts'
+import type { Rings } from './life.ts'
 import type { Waves } from './waves.ts'
 import type { Caps } from './caps.ts'
 import type { Close } from './close.ts'
@@ -18,7 +19,7 @@ export class Field {
   /** The eye in world metres. Its own number, because the light maps are drawn by another camera. */
   eye: N = uniform(new THREE.Vector2())
   offs: N[]; texel: number[]; w: Waves
-  land: THREE.DataTexture; close?: Close; wake?: Wake; /** Waves and wash of the other vessels. */ trains?: Trains; caps?: Caps; private laceAt: N = uniform(new THREE.Vector2()); private laceX: N = uniform(new THREE.Vector2(1, 0)); private laceY: N = uniform(new THREE.Vector2(0, 1)); private mapped: Float32Array<ArrayBufferLike> = new Float32Array(0)
+  land: THREE.DataTexture; close?: Close; wake?: Wake; /** Waves and wash of the other vessels. */ trains?: Trains; /** Rings, froth and shivering water from birds and fish. */ rings?: Rings; caps?: Caps; private laceAt: N = uniform(new THREE.Vector2()); private laceX: N = uniform(new THREE.Vector2(1, 0)); private laceY: N = uniform(new THREE.Vector2(0, 1)); private mapped: Float32Array<ArrayBufferLike> = new Float32Array(0)
   private map: THREE.DataTexture; gusts: THREE.DataTexture
   /** Wind over open water, how strong the gusts are, and where the gust pattern has been carried to. */
   wind: N = uniform(5); gust: N = uniform(0.3); puffs: N = uniform(1); private tile: N = uniform(4000); private ga: N = uniform(new THREE.Vector2()); private gb: N = uniform(new THREE.Vector2()); private refWind: N = uniform(5)

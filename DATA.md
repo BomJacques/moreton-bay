@@ -206,6 +206,16 @@ Planned works are in the state's [draft master plan, June 2024](https://tmr.qld.
 
 **Live ships, checked 29 December 2026:** [aisstream.io](https://aisstream.io) takes no new accounts and closes on 31 December 2026. [AISHub](https://www.aishub.net/join-us) is free only to those who share their own receiver. [VesselFinder](https://vesselfinder.com/realtime-ais-data) is paid. [AMSA](https://www.operations.amsa.gov.au/Spatial/DataServices/DigitalData) gives past months, not live. None is used.
 
+## Birds and fish (29 December 2026)
+| What | Kind | From |
+|---|---|---|
+| Which birds: pied cormorant, pelican, silver gull, crested tern, welcome swallow | the user's list, plus the gull; all are recorded at the mouth of the Brisbane River | [eBird, Luggage Point](https://ebird.org/region/L30523303/bird-list) |
+| Pelican 2.4 m across the wings | published, 2.3 to 2.5 m | [Australian Museum](https://australian.museum/australian-pelican) |
+| Other sizes, all speeds, wingbeats, numbers, times under water | **estimated**: no measured values were found in the searches | |
+| Mullet leap more by day | published; the museum says they rarely leap at night | [Australian Museum](https://australian.museum/learn/animals/fishes/why-do-mullet-leap/) |
+| Fish leaping at night, now and then | **local knowledge** from the user | |
+| Height, length and number of leaps | **estimated** | |
+
 ## Gaps
 1. **Eastern water clarity** has no station data in the files found.
 2. **Pearl Channel.** Remembered by the user as about 100 ft deep, and as the place where the water changes colour. Position not confirmed: a gazetteer gives 27.083 S 153.317 E (rounded), a [fishing guide](https://www.fishingspots.com.au/s/pearl-channel/) 27.165 S 153.244 E, about 11 km apart. The grid has a 112 ft channel at 27.12 S 153.35 E. The satellite's silt drops by about half near 153.28 to 153.29 E, between 27.12 and 27.15 S, which fits the user's memory.

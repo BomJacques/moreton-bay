@@ -38,6 +38,7 @@ export class Water {
     if (f.close) s = s.add(vec4(f.close.slope(p, foot).xy.mul(pool.z), 0, 0))
     if (f.wake) s = s.add(vec4(wk.yz.mul(pool.z.oneMinus()).mul(smoothstep(1.2, 0.3, foot)).add(sw.xy.mul(smoothstep(0.9, 0.2, foot))), 0, 0))
     const tr = (f.trains ? f.trains.at(p, foot).toVar() : vec4(0)) as N; if (f.trains) s = s.add(vec4(tr.yz.mul(pool.z.oneMinus()), 0, 0))
+    const li = (f.rings ? f.rings.at(p, foot).toVar() : vec3(0)) as N; if (f.rings) s = s.add(vec4(li.xy, 0, 0))
     const wetness = rainHere.mul(U.wet).toVar() as N; s = s.add(vec4(this.rings(p.add(f.square), foot, wetness), 0, 0))
     // aired, below: clouds of fine bubbles under churned water make it milky; the light goes about 2.4 m through the water on its way down and back, which gives it the water's own tint. How bright is estimated.
     const jx = s.z.add(1), jz = s.w.add(1), det = max(jx.mul(jz).sub(cross.mul(cross)), 0.25), slope: N = vec2(jz.mul(s.x).sub(cross.mul(s.y)), jx.mul(s.y).sub(cross.mul(s.x))).div(det).clamp(-1.6, 1.6)
@@ -63,7 +64,7 @@ export class Water {
     // Froth: bubbles that throw back most of the light, in torn patches. The amount comes from the simulated water, the lace is a pattern.
     const pf = (f.wake ? f.wake.drape(p, bow.x).toVar() : p) as N, lace0 = f.lace(pf, foot).toVar() as N, heap = f.heap(pf, foot).toVar() as N, kind = (f.caps ? mix(float(0.5), f.caps.read(p).z, f.caps.near(p, foot)) : float(0.5)).toVar() as N
     // Thin foam is an open net of threads, thick foam a creamy sheet with small holes; most lies between.
-    const lace = mix(lace0.mul(1.12).add(0.06), mix(lace0, heap.oneMinus(), 0.45).mul(1.02).add(0.03), smoothstep(0.35, 0.8, kind)).clamp(0, 1).toVar() as N, caps: N = f.caps ? this.whitecaps(f, p, foot, squeeze, w.lost(lods, vec4(cm, cm, 0, 0)), pool.z) : float(0), all = max(max(max(max(pool.y.mul(pool.z), ws.x), caps), bow.w), tr.w).toVar() as N, fresh = smoothstep(0.04, 0.36, all).toVar() as N,
+    const lace = mix(lace0.mul(1.12).add(0.06), mix(lace0, heap.oneMinus(), 0.45).mul(1.02).add(0.03), smoothstep(0.35, 0.8, kind)).clamp(0, 1).toVar() as N, caps: N = f.caps ? this.whitecaps(f, p, foot, squeeze, w.lost(lods, vec4(cm, cm, 0, 0)), pool.z) : float(0), all = max(max(max(max(pool.y.mul(pool.z), ws.x), caps), bow.w), max(tr.w, li.z)).toVar() as N, fresh = smoothstep(0.04, 0.36, all).toVar() as N,
       // Age shows: new froth is bright and close, old froth is dull, see-through, and torn open where the heaps were lowest.
       foam = all.sub(heap.oneMinus().mul(fresh.oneMinus()).mul(0.1)).max(0).toVar() as N, white = smoothstep(lace.mul(0.7).sub(0.05), lace.mul(0.7).add(0.45), foam).mul(smoothstep(0.02, 0.2, foam)).mul(mix(float(0.55), float(0.96), fresh)), rough = lace.mul(0.6).add(0.7).mul(wetness.div(70).min(1)).mul(0.085), bubbles = downHere.mul(lit.mul(0.5).add(0.5)).mul(0.72 / Math.PI).mul(mix(float(0.5), float(1), fresh))
     // Froth has depth: thick heaps stand up bright, their thin edges and the hollows between them get less sky, and each heap shades the one behind it from the sun. Light that does reach the hollows has been through wet bubbles, so it comes back a little blue-green.
