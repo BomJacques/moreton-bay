@@ -11,7 +11,7 @@ Needs [Node.js](https://nodejs.org) 24 or later.
 
 Windows program: `npm install`, then `npm run app`. The program is written to `release/`, and everything a GitHub release needs to `release/upload/`.
 
-To publish a version: raise `version` in `package.json`, run `npm run app`, then make a release on GitHub with the tag `v` and that version (for example `v0.2.0`) and attach **every file** in `release/upload/`. People with 0.2.0 or later press "Check for updates" and fetch only the parts that changed; new people download the zip. If `electron/` changes in a way that matters, or Electron is renewed, raise `SHELL` in `electron/main.cjs`, and the button sends people to the full download instead.
+To publish a version: raise `version` in `package.json`, run `npm run app`, then make a release on GitHub with the tag `v` and that version, exactly (for example `v0.3.0`: version 0.2.0 looks for its update by that name) and attach **every file** in `release/upload/`. People with 0.2.0 or later press "Check for updates" and fetch only the parts that changed; new people download the zip. If `electron/` changes in a way that matters, or Electron is renewed, raise `SHELL` in `electron/main.cjs`, and the button sends people to the full download instead.
 
 In a browser with WebGPU (Chrome or Edge): `npm install`, then `npm run dev`, and open http://localhost:5291. Without WebGPU a simpler picture is drawn.
 

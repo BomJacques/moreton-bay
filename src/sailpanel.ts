@@ -34,7 +34,7 @@ export class SailPanel {
     svg('circle', { r: 70, fill: 'none', stroke: '#ffffff30' }, s); svg('path', { d: 'M0 -36C8 -24 12 -12 12 2C12 18 9 30 5 40L-5 40C-9 30 -12 18 -12 2C-12 -12 -8 -24 0 -36Z', fill: '#ffffff22', stroke: '#ffffffaa' }, s)
     for (let i = 0; i < 4; i++) this.lines.push(svg('line', { 'stroke-width': 3, 'stroke-linecap': 'round' }, s) as SVGLineElement)
     this.arrow = svg('g', {}, s) as SVGGElement; svg('path', { d: 'M0 -72V-50M-5 -57L0 -49L5 -57', fill: 'none', stroke: '#8fd0ff', 'stroke-width': 3, 'stroke-linecap': 'round' }, this.arrow)
-    this.now = el('div', '', b); this.now.className = 'now'; const keys = el('div', 'A D steer   F sails up or down\nQ haul in   E let out\nW S engine   X neutral   L K lights\nT ties up or casts off   G anchor\nC cuts a fouled line   H hides the menus', b); keys.className = 'now head'; document.body.append(this.box)
+    this.now = el('div', '', b); this.now.className = 'now'; const keys = el('div', 'A D steer   F sails up or down\nQ haul in   E let out\nW S engine   X neutral   L K lights\nT ties up or casts off   G anchor\nC cuts a fouled line   Space fishes\nH hides the menus', b); keys.className = 'now head'; document.body.append(this.box)
   }
   private hook: HTMLButtonElement; private chain: HTMLInputElement; private chainText: HTMLElement; private holds: HTMLElement; private knife: HTMLButtonElement
   /** What the anchor is doing, in words. */

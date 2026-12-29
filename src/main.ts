@@ -41,14 +41,22 @@ import { PotView } from './render/pots.ts'
 import { Traffic } from './sim/traffic.ts'
 import { Trains, TrafficView } from './render/traffic.ts'
 import { Life, type Scene as Around3 } from './sim/life.ts'
-import { LifeView, Rings } from './render/life.ts'
+import { LifeView, Rings, type Shown } from './render/life.ts'
+import { Fishing, type Place } from './sim/fishing.ts'
+import { Tackle } from './render/tackle.ts'
+import { FishPanel } from './fishpanel.ts'
 import { U, seeTowns, setSky, glare, skyAndSun, openWater, wetEye, shared, setClear, setStirred, setHaze, spumeOver } from './render/shared.ts'
 import { spraySight, sprayTop } from './sim/whitecaps.ts'
 import { VIEWS } from './views.ts'
 import { startUpdates } from './update.ts'
+import { Loading, barIn, moment as during } from './loading.ts'
+import { prepare, settled } from './render/prepare.ts'
 
 const q = new URLSearchParams(location.search), $ = (s: string) => document.querySelector(s) as HTMLElement
 if (q.has('clean')) document.body.classList.add('clean')
+const CHARTS = 'Reading the charts', SKY = 'Making clouds', SHORE = 'Building the shore and sea floor', DRAWING = 'Preparing the water and the land', KETCHES = 'Preparing the boat', FIRST = 'Drawing the bay', loading = new Loading([[CHARTS, 5], [SKY, 8], [SHORE, 10], [DRAWING, 50], [KETCHES, 22], [FIRST, 5]])
+addEventListener('error', e => loading.fail(`Something went wrong while loading: ${e.message}`), { once: true }); addEventListener('unhandledrejection', e => loading.fail(`Something went wrong while loading: ${e.reason?.message ?? e.reason}`), { once: true })
+await loading.part(CHARTS)
 // The water reads more textures than the smallest promise every graphics card makes (16), so ask for what this one has.
 const card: any = q.has('webgl') ? null : await (navigator as any).gpu?.requestAdapter({ powerPreference: 'high-performance' }), requiredLimits: Record<string, number> = card ? { maxSampledTexturesPerShaderStage: Math.min(card.limits.maxSampledTexturesPerShaderStage, 48), maxSamplersPerShaderStage: card.limits.maxSamplersPerShaderStage } : {}
 const renderer = new THREE.WebGPURenderer({ requiredLimits, antialias: true, alpha: false, reversedDepthBuffer: true, forceWebGL: q.has('webgl'), powerPreference: 'high-performance' })
@@ -63,16 +71,18 @@ colour.flipY = false; colour.colorSpace = THREE.NoColorSpace; colour.anisotropy 
 const raw = new Uint16Array(buf), terrain = new Terrain(raw), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.1, 500000)
 const [plan, ground, paving] = await Promise.all([fetch('/data/harbour.json').then(r => r.json() as Promise<Plan>), fetch('/data/harbour.bin').then(r => r.arrayBuffer()), new THREE.TextureLoader().loadAsync('/data/harbour-ground.jpg')])
 paving.flipY = false; paving.colorSpace = THREE.SRGBColorSpace; paving.minFilter = paving.magFilter = THREE.NearestFilter; paving.generateMipmaps = true; terrain.patch = { box: plan.box, heights: new Uint16Array(ground) }; Harbour.ground = (x, z) => terrain.survey(x, z); const harbour = new Harbour(plan)
-const clouds = new Clouds(renderer, await shapes), rain = new Rain(), waves = new Waves(renderer), field = Object.assign(new Field(waves, raw), { trains: new Trains(), rings: new Rings() }), wake = shared.wake = field.wake = waves.gpu && q.get('wake') !== '0' ? new Wake(renderer, field.land) : undefined, pond = waves.gpu && q.get('close') !== '0' ? field.close = new Close(renderer, field, field.land) : null, caustics = shared.caustics = new Caustics(renderer, field)
+await loading.part(SKY); const clouds = new Clouds(renderer, await shapes), rain = new Rain(), waves = new Waves(renderer), field = Object.assign(new Field(waves, raw), { trains: new Trains(), rings: new Rings() }), wake = shared.wake = field.wake = waves.gpu && q.get('wake') !== '0' ? new Wake(renderer, field.land) : undefined, pond = waves.gpu && q.get('close') !== '0' ? field.close = new Close(renderer, field, field.land) : null, caustics = new Caustics(renderer, field)
 shared.level = (p: any): any => field.height(p, 0.2, 3).add(U.tide)
 shared.line = (near: any): any => step(cameraPosition.y.add(near.y), field.height(near.xz, 0.02, 3).add(U.tide))
 scene.backgroundNode = select((wetEye(positionWorldDirection) as any).greaterThan(0.5), openWater(positionWorldDirection), spumeOver(skyAndSun(positionWorldDirection), positionWorldDirection)) as any
+if (waves.gpu) shared.caustics = caustics   // the WebGL2 fallback allows 16 textures in a material, and the light patterns would go past that
 const ship = new Vessel(KETCH), hull = shared.boat = new Boat(!waves.gpu); shared.mirror = new Mirror(); wake?.take(ship)
 const caps = waves.gpu && q.get('caps') !== '0' ? field.caps = new Caps(renderer, field) : null, splash = new Splash(field), spray = new Spray(field), sea = new Water(field), water = sea.mesh
 const unzip = async (f: string) => new Uint8Array(await new Response((await fetch(f)).body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
 const bay = new Bay(raw, parts as never, new Int16Array((await unzip('/data/current.dat')).buffer as ArrayBuffer))
 const forest = new Forest(await unzip('/data/trees.dat'), terrain), trees = new Trees(renderer, forest, colour)
 const floor = new Floor(terrain, field, habitat)
+await loading.part(SHORE)
 const land = new TerrainView(terrain, colour, habitat, forest, paving, plan.box), wrecks = makeWrecks(terrain), marks = new Marks((await (await fetch('/data/marks.json')).json()).marks as Mark[], terrain, field)
 const pots = new Pots((x, z) => terrain.survey(x, z), (x, z) => !harbour.inside(x, z, 150) && !marks.list.some(m => Math.abs(m.x - x) < 130 && Math.abs(m.z - z) < 130), [-16500, -9500, -3500, 9500]), potView = new PotView(pots, field); scene.add(potView.group)
 const traffic = new Traffic(), others = new TrafficView(field); scene.add(others.group)
@@ -88,7 +98,7 @@ const eye = { x: 0, y: 2, z: 0, yaw: 0, pitch: 0 }, origin = { x: 1e9, z: 1e9 }
 const state = { view: 0, tide: null as Plane | null, clock: 0, speed: 1, puffs: true, stir: true, near: true, wake: true, traffic: true, wild: true, boat: 0, caps: true, shade: true, marks: true, clouds: true, rain: true, water: true, curve: true, detail: true, colour: true, depths: false, waves: true, ripples: true, rough: true, bend: true, air: true, types: true, floor: true, caustics: true, glow: true, shafts: true, trees: true, plants: true, sea: 1, time: 20, run: true }
 let settle = true, skyJump = true, hazeWas = 1
 /** The bay's real weather once it has been asked for, and whether it is the one in use. */
-let live: Live | null = null, onLive = false; const LIVE = WEATHERS.length + DAYS.length, note = document.createElement('div'); note.id = 'live'; document.querySelector('#controls')!.after(note); const ahead3 = document.createElement('div'); ahead3.id = 'coming'; note.after(ahead3)
+let live: Live | null = null, onLive = false; const LIVE = WEATHERS.length + DAYS.length, note = document.createElement('div'); note.id = 'live'; document.querySelector('#controls')!.after(note); const ahead3 = document.createElement('div'); ahead3.id = 'coming'; note.after(ahead3); const wait = document.createElement('div'); note.after(wait)
 /** A line under the controls: what went wrong, or where the live weather comes from. */
 let trouble = ''; const say = (words: string) => { trouble = words; tell() }, tell = () => {
   note.replaceChildren(); if (trouble) { note.textContent = trouble; return } if (!onLive || !live) return
@@ -105,6 +115,7 @@ function setView(i: number) {
   if (aboard0) { const [x, z] = berth(a.x, a.z); if (v.depth === undefined && v.eye < 100 && state.water && Math.hypot(x - a.x, z - a.z) < 1500) board(aboard0); else { say('This view is seen without the boat. Choose Boat to go aboard again.'); setTimeout(() => say(''), 7000) } }
   moveSun(true); jump = fresh = true; sync(); settle = true
 }
+const goTo = (i: number) => { void during(`Going to ${VIEWS[i].name}`, () => setView(i)) }
 let sunNow = { x: 0, y: 1, z: 0 }, moonNow = moon(0, 153, -27), lux = 1e5
 /** The sun for the clock's time and the eye's place. The sky is only rebuilt when the sun has moved a fifth of a degree. */
 function moveSun(force = false) {
@@ -135,7 +146,7 @@ const sight = () => { const x = Math.log10(lux), i = Math.min(Math.max(SIGHT.fin
 // On a moonless night a town's glow does not make the eye close down.
 // Looking down at the water there is little sky in the picture, and dark water throws back only a few hundredths of the light: the eye opens up, or it would be a black hole.
 /** From outside she is seen from further off through a longer lens: a wide one makes a heavy boat look small and quick. */
-let wide = 55; function lens() { camera.fov = [wide, 50, 42, 42][state.boat] ?? wide; camera.updateProjectionMatrix() }
+let wide = 55; function lens() { camera.fov = [wide, 50, 42, 42, 50][state.boat] ?? wide; camera.updateProjectionMatrix() }
 const exposure = () => { const sky = U.under.value ? 1 : Math.min(Math.max(1 + 2 * eye.pitch * 57.3 / camera.fov, 0), 1); renderer.toneMappingExposure = 2.05 / (seenLevel * 0.85 * (0.62 + 0.38 * sky) + seenGlare * (0.12 + 0.88 * sky) * (2.2 - 1.7 * Math.min(Math.max(-1.3 - Math.log10(lux), 0), 1))) * sight(); sea.cap.value = 3000 * (0.75 / renderer.toneMappingExposure / 3000) ** (U.night.value as number) }
 // ---- What changes slowly: tide, current, waves, mud. Worked out in a worker; only a jump to a new place or time waits for it.
 let mudMap = new Uint8Array(1), floorMap: Uint8ClampedArray = new Uint8ClampedArray(4), mudN = 1
@@ -164,8 +175,8 @@ function feel() {
 /** Live weather: real hours of the real day under the clock, asked for again every half hour. */
 let asking = 0
 async function goLive() {
-  const mine = ++asking; let got: Live; try { got = await Live.load() } catch (e) { if (mine !== asking) return false; say(`Live weather has not arrived yet (${e instanceof Error ? e.message : e}). Using a made-up day, and trying again every half minute.`); if (!onLive) sync(); setTimeout(() => { if (mine === asking) void goLive() }, 3e4); return false }
-  if (mine !== asking) return false; live = got       // another weather was picked while this was on its way
+  const mine = ++asking; let got: Live; if (!onLive) { say('Asking for the real weather…'); barIn(wait, null) } try { got = await Live.load() } catch (e) { if (mine !== asking) return false; barIn(wait, undefined); say(`Live weather has not arrived yet (${e instanceof Error ? e.message : e}). Using a made-up day, and trying again every half minute.`); if (!onLive) sync(); setTimeout(() => { if (mine === asking) void goLive() }, 3e4); return false }
+  if (mine !== asking) return false; barIn(wait, undefined); live = got       // another weather was picked while this was on its way
   if (!onLive) state.clock = Date.now(); onLive = true; ownWind = null; state.sea = LIVE; follow(true); setLevel(); moveSun(true); jump = skyJump = true; sync(); say(''); return true
 }
 function follow(now = false) {
@@ -180,7 +191,7 @@ function slow() {
   jump = false; const a = (weather.from + 180) * Math.PI / 180, f = bay.currents.flow(eye.x, eye.z, moment); if (pond) { pond.way.value.set(Math.sin(a), -Math.cos(a)); pond.stream.value.set(...f) }
 }
 function setSea(i: number) {
-  if (i === LIVE) { void goLive(); return } asking++; onLive = false; say('')
+  if (i === LIVE) { void goLive(); return } asking++; onLive = false; barIn(wait, undefined); say('')
   ownWind = null; state.sea = i; day = DAYS[i - WEATHERS.length] ?? null; base = day ? weatherAt(day, hourOf(state.clock)) : WEATHERS[i]; const h = base.cloud.haze
   if (h !== hazeWas) { setHaze(hazeWas = h); if (state.clock) light() } feel(); jump = skyJump = true
 }
@@ -203,15 +214,34 @@ folds($('#fold'), 'menu', true, open => $('#panel').classList.toggle('folded', !
 const pick = (label: string, opts: string[], on: (i: number) => void) => { const l = document.createElement('label'), s = document.createElement('select'); l.textContent = label; opts.forEach(o => s.add(new Option(o))); s.onchange = () => { on(s.selectedIndex); s.blur() }; l.append(s); rows.append(l); return s }
 const tick = (label: string, key: 'water' | 'curve' | 'detail' | 'colour' | 'depths' | 'waves' | 'ripples' | 'rough' | 'bend' | 'air' | 'types' | 'floor' | 'caustics' | 'glow' | 'shafts' | 'trees' | 'plants' | 'run' | 'puffs' | 'stir' | 'near' | 'wake' | 'caps' | 'shade' | 'marks' | 'clouds' | 'rain' | 'traffic' | 'wild') => { const l = document.createElement('label'), c = document.createElement('input'); c.type = 'checkbox'; l.textContent = label; c.onchange = () => { state[key] = c.checked; apply(key) }; l.append(c); switches.append(l); return c }
 const planes: (Plane | null)[] = [null, 'HAT', 'MHWS', 'MSL', 'MLWS', 'LAT']
-const viewBox = pick('View', VIEWS.map(v => v.name), i => setView(i)), tideBox = pick('Tide', ['Real, by the clock', 'Highest', 'High springs', 'Mean', 'Low springs', 'Lowest'], i => { setTide(planes[i]) }), seaBox = pick('Weather', [...[...WEATHERS, ...DAYS].map(s => s.name), 'Live: the real bay'], i => setSea(i)); pick('Clock', ['Time of the view', 'Right now', 'Next high water', 'Next low water', 'Tide running in', 'Tide running out', 'Full moon, 9 pm', 'New moon, 9 pm'], setClock); pick('Clock speed', ['Real', 'A day in 24 minutes', 'A day in 2½ minutes'], i => { state.speed = [1, 60, 600][i] }); pick('Water', ['Typical', 'Between', 'Clear day'], i => setClear(i / 2)).selectedIndex = +(q.get('clear') ?? 0)
+const viewBox = pick('View', VIEWS.map(v => v.name), i => goTo(i)), tideBox = pick('Tide', ['Real, by the clock', 'Highest', 'High springs', 'Mean', 'Low springs', 'Lowest'], i => { setTide(planes[i]) }), seaBox = pick('Weather', [...[...WEATHERS, ...DAYS].map(s => s.name), 'Live: the real bay'], i => { if (i === LIVE) setSea(i); else void during('Changing the weather', () => setSea(i)) }); pick('Clock', ['Time of the view', 'Right now', 'Next high water', 'Next low water', 'Tide running in', 'Tide running out', 'Full moon, 9 pm', 'New moon, 9 pm'], i => { void during('Moving the clock', () => setClock(i)) }); pick('Clock speed', ['Real', 'A day in 24 minutes', 'A day in 2½ minutes'], i => { state.speed = [1, 60, 600][i] }); pick('Water', ['Typical', 'Between', 'Clear day'], i => setClear(i / 2)).selectedIndex = +(q.get('clear') ?? 0)
 // Time of day: drag it through day and night. The date stays.
 const sun = document.createElement('label'), sunAt = document.createElement('input'), sunText = document.createElement('span'); sunAt.type = 'range'; sunAt.min = '0'; sunAt.max = '23.95'; sunAt.step = '0.05'; sunAt.setAttribute('aria-label', 'Time of day'); sun.append(sunText, sunAt); rows.append(sun)
 sunAt.oninput = () => { state.clock += (+sunAt.value - hourOf(state.clock)) * 3.6e6; setLevel(); moveSun(true); jump = skyJump = true }; sunAt.onchange = () => sunAt.blur()
 const showTime = () => { const h = hourOf(state.clock), m = Math.floor(h * 60); if (document.activeElement !== sunAt) sunAt.value = `${h}`; sunText.textContent = `Time ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` }
-const boatBox = pick('Boat', ['None', 'At the wheel', 'From astern', 'From above'], i => board(i))
+const boatBox = pick('Boat', ['None', 'At the wheel', 'From astern', 'From above', 'At the rod'], i => board(i))
 const boxes = { water: tick('Water', 'water'), curve: tick('Curve of the Earth', 'curve'), detail: tick('Invented sand waves', 'detail'), colour: tick('Satellite colour', 'colour'), depths: tick('Depth colours, 5 m lines', 'depths'), run: tick('Waves moving', 'run'), traffic: tick('Other vessels and aircraft', 'traffic'), wild: tick('Birds and fish', 'wild'), waves: tick('Waves', 'waves'), ripples: tick('Fine ripples', 'ripples'), puffs: tick('Wind patches', 'puffs'), stir: tick('Stirred mud', 'stir'), near: tick('Flowing water near the eye', 'near'), wake: tick('Wake and wash', 'wake'), caps: tick('White horses and spray', 'caps'), shade: tick('Shading in the foam', 'shade'), marks: tick('Shipping marks', 'marks'), clouds: tick('Clouds', 'clouds'), rain: tick('Rain', 'rain'), rough: tick('Roughness from tiny waves', 'rough'), bend: tick('Refraction', 'bend'), air: tick('Air haze', 'air'), types: tick('Measured water types', 'types'), floor: tick('Seagrass and reef', 'floor'), caustics: tick('Light patterns', 'caustics'), glow: tick('Glow through crests', 'glow'), shafts: tick('Light shafts', 'shafts'), trees: tick('Trees', 'trees'), plants: tick('Seagrass and reef shapes', 'plants') }
 const panel = new SailPanel(ship, { wind: () => here, setWind: w => { ownWind = w }, own: () => ownWind !== null, set: () => hull.set.value as number, setSails: v => { hull.set.value = v }, lamp: () => hull.lit, setLamp: v => { hull.lit = v }, cabin: () => hull.below, setCabin: v => { hull.below = v }, tied: () => ship.ropes.length > 0, tie: () => tieUp(), anchor: () => useAnchor(), cut: () => cutFree(), cutting: () => cutting })
+// ---- Fishing over the starboard quarter.
+const fishing = new Fishing(Math.floor(Math.random() * 1e9)), tackle = new Tackle(), hookAt: [number, number, number] = [0, 0, 0], spotNow: Place = { tip: [0, 2, 0], out: [0, 1], depth: (x, z) => surface() - terrain.height(x, z), flow: [0, 0], ground: (x, z) => gripAt(x, z), month: 0, date: 101, sun: 0, rise: 0 }; scene.add(tackle.group); let tideAt = 0
+const shownFish: Shown = { kind: 'bream', x: 0, y: 0, z: 0, aim: 0, roll: 0, pitch: 0, long: 0.3, hangs: false }
+function castFrom(): Place {
+  const p = spotNow, d = new Date(state.clock + 36e6), f = fishing, up = f.state === 'landed', out = f.state !== 'away'; hookAt[0] = up ? ship.x + tackle.tip.x : f.hook.x; hookAt[1] = up ? tackle.tip.y - 0.55 : surface() + f.hook.y; hookAt[2] = up ? ship.z + tackle.tip.z : f.hook.z
+  tackle.flex(ship, out ? hookAt : null, f.pull); if (up) { hookAt[0] = ship.x + tackle.tip.x; hookAt[1] = tackle.tip.y - 0.55; hookAt[2] = ship.z + tackle.tip.z } p.tip[0] = ship.x + tackle.tip.x; p.tip[1] = tackle.tip.y - surface(); p.tip[2] = ship.z + tackle.tip.z; const c = Math.cos(ship.heading), s = Math.sin(ship.heading); p.out[0] = -s * 0.94 - c * 0.34; p.out[1] = c * 0.94 - s * 0.34
+  p.flow = bay.currents.flow(p.tip[0], p.tip[2], moment) as [number, number]; p.month = d.getUTCMonth(); p.date = (p.month + 1) * 100 + d.getUTCDate(); p.sun = sunNow.y; if (Math.abs(state.clock - tideAt) > 6e4) { tideAt = state.clock; const at = (ms: number) => bay.currents.level(ship.x, ship.z, bay.tide.moment(ms)); p.rise = state.tide ? 0 : Math.min(Math.max((at(state.clock + 9e5) - at(state.clock - 9e5)) / 0.18, -1), 1) } return p
+}
+const fishPanel = new FishPanel(fishing, () => spotNow, folds, { on: () => state.boat === 4, go: at => board(at ? 4 : 1) })
+function fish(dt: number) {
+  if (!state.boat) { fishing.stow(); return } const f = fishing; castFrom(); if (Math.hypot(ship.u, ship.v) > 4.2 && f.state !== 'away' && f.state !== 'landed') f.stow('Too fast to fish: line wound in.'); f.update(dt, spotNow, fishPanel.held); for (const s of f.splashes) life.splash(s.x, s.z, s.size, Math.min(0.15 + s.size, 0.7), 0, 0); f.splashes.length = 0
+}
+/** The fish to draw: on the line under water, or hanging from the rod once it is landed. */
+function fishSeen(time: number): Shown | null {
+  const f = fishing, s = shownFish; if (!state.boat) return null
+  if (f.state === 'landed' && f.caught) { const c = f.caught, l = c.long / 100; return Object.assign(s, { kind: c.kind, x: hookAt[0], y: hookAt[1] - surface() - 0.47 * l, z: hookAt[2], aim: ship.heading + 1 + 0.35 * Math.sin(time * 1.3), roll: 0, pitch: Math.PI / 2 + 0.07 * Math.sin(time * 9) * Math.max(Math.sin(time * 1.7), 0), long: l, hangs: true }) }
+  if (f.state === 'fight' && f.fish) { const h = f.hook, v = Math.hypot(h.vx, h.vz), tx = spotNow.tip[0] - h.x, tz = spotNow.tip[2] - h.z, away = f.fish.run > 0; return Object.assign(s, { kind: f.fish.kind, x: h.x, y: h.y, z: h.z, aim: (away && v > 0.2 ? Math.atan2(h.vz, h.vx) : Math.atan2(tz, tx)) + 0.18 * Math.sin(time * 11), roll: 0.5 * Math.sin(time * 5), pitch: Math.max(Math.min(h.vy * 0.5, 0.6), -0.6), long: f.fish.long / 100, hangs: false }) } return null
+}
 const speedo = new Speedo(ship, () => bay.currents.flow(ship.x, ship.z, moment) as [number, number])
+speedo.job = () => cutting <= 0 ? fishPanel.job() : { words: `Cutting the line away: ${Math.ceil(cutting)} seconds`, k: 1 - cutting / 25 }
 function apply(key?: string) { U.clouds.value = +state.clouds; if (key === 'clouds') { skyJump = true; light() } U.water.value = +state.water; water.visible = state.water; U.curve.value = +state.curve; U.colour.value = +state.colour; U.depths.value = +state.depths; field.puffs.value = +state.puffs; U.stir.value = +state.stir; if (pond) pond.on.value = +state.near; if (caps) caps.on.value = +state.caps; sea.shade.value = +state.shade; for (const k of ['air', 'types', 'floor', 'caustics', 'glow', 'shafts', 'trees', 'plants'] as const) U[k].value = +state[k]; for (const k of ['waves', 'ripples', 'rough', 'bend'] as const) sea[k].value = +state[k]; if (key === 'detail') { terrain.invented = state.detail; land.clear() } }
 function sync() { viewBox.selectedIndex = state.view; boatBox.selectedIndex = state.boat; tideBox.selectedIndex = planes.indexOf(state.tide); seaBox.selectedIndex = state.sea; for (const k in boxes) boxes[k as keyof typeof boxes].checked = state[k as keyof typeof boxes]; apply() }
 
@@ -238,10 +268,10 @@ function berth(x: number, z: number): [number, number] {
   const deep = (a: number, b: number) => surface() - terrain.height(a, b) > KETCH.draft + 1
   for (let r = 0; r < 6000; r = r * 1.25 + 12) for (let k = 0; k < 16; k++) { const a = k * 0.3927 + Math.atan2(-Math.cos(eye.yaw), -Math.sin(eye.yaw)), px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (deep(px, pz) && deep(px + 25, pz) && deep(px - 25, pz) && deep(px, pz + 25) && deep(px, pz - 25)) return [px, pz] } return [x, z]
 }
-function launch(x: number, z: number, heading: number) { [x, z] = harbour.berth(x, z, heading, KETCH.length + 3, KETCH.beam / 2 + 0.3, (a, b) => surface() - terrain.height(a, b)); ship.put(x, z, heading, surface(), bay.currents.flow(x, z, moment)); pots.free(ship); cutting = 0; wake?.fresh(); hull.dry() }
+function launch(x: number, z: number, heading: number) { [x, z] = harbour.berth(x, z, heading, KETCH.length + 3, KETCH.beam / 2 + 0.3, (a, b) => surface() - terrain.height(a, b)); ship.put(x, z, heading, surface(), bay.currents.flow(x, z, moment)); pots.free(ship); fishing.stow(); cutting = 0; wake?.fresh(); hull.dry() }
 function board(i: number) {
   const was = state.boat; state.boat = i; if (!was && i) { const f = [-Math.sin(eye.yaw), -Math.cos(eye.yaw)]; launch(...berth(eye.x + f[0] * 18, eye.z + f[1] * 18), Math.atan2(f[1], f[0])) }
-  Object.assign(look, [{}, { yaw: 0, pitch: -0.06 }, { yaw: 0.35, pitch: -0.24, far: 32 }, { yaw: 0, pitch: -1.05, far: 57 }][i]); lens(); if (i) { ride(); if (!was) settle = true } boatBox.selectedIndex = i
+  Object.assign(look, [{}, { yaw: 0, pitch: -0.06 }, { yaw: 0.35, pitch: -0.24, far: 32 }, { yaw: 0, pitch: -1.05, far: 57 }, { yaw: -2, pitch: -0.42 }][i]); lens(); if (i) { ride(); if (!was) settle = true } boatBox.selectedIndex = i
 }
 const mudAt = (x: number, z: number) => mudMap[Math.floor((z / terrainSize + 0.5) * mudN) * mudN + Math.floor((x / terrainSize + 0.5) * mudN)] / 255, terrainSize = 51200, sea5 = new Float32Array(30), ground3: [number, number, number] = [0, 0, 0]
 const gripAt = (x: number, z: number): readonly [number, number, number] => { const o = (Math.floor((z / terrainSize + 0.5) * mudN) * mudN + Math.floor((x / terrainSize + 0.5) * mudN)) * 4; ground3[0] = floorMap[o + 2] / 255; ground3[1] = floorMap[o] / 255; ground3[2] = floorMap[o + 1] / 255; return ground3 }
@@ -263,19 +293,20 @@ function meet() {
 }
 /** Puts the eye on board or behind her. Aboard, it leans and turns with her, right over if need be. */
 const aboard = new THREE.Quaternion(), glance = new THREE.Quaternion(), turnBy = new THREE.Euler(), ahead = new THREE.Vector3()
+const onDeck = () => state.boat === 1 || state.boat === 4, WHEEL: [number, number, number] = [-1.8, 2.1, -0.54], BY_ROD: [number, number, number] = [-3.95, 2.45, 1.28]
 function ride(dt = 0) {
-  if (!state.boat) return; const off = ship.heading - behind; behind = dt ? behind + off * (1 - Math.exp(-dt / 1.6)) : ship.heading; const way = state.boat === 1 ? ship.heading : behind
-  if (state.boat === 1) { aboard.setFromEuler(turnBy.set(ship.roll, -ship.heading, ship.pitch, 'YZX')).multiply(glance.setFromEuler(turnBy.set(look.pitch, look.yaw - Math.PI / 2, 0, 'YXZ'))); const d = ahead.set(0, 0, -1).applyQuaternion(aboard); eye.yaw = Math.atan2(-d.x, -d.z); eye.pitch = Math.asin(Math.min(Math.max(d.y, -1), 1)) } else { eye.yaw = -way - Math.PI / 2 + look.yaw; eye.pitch = look.pitch }
-  if (state.boat === 1) { const [x, y, z] = ship.world(-1.8, 2.1, -0.54); eye.x = x; eye.y = y; eye.z = z } else { const c = Math.cos(eye.pitch), mid = state.boat === 3 ? 12 : 3; eye.x = ship.x - Math.cos(way) * mid + Math.sin(eye.yaw) * c * look.far; eye.z = ship.z - Math.sin(way) * mid + Math.cos(eye.yaw) * c * look.far; eye.y = Math.max(surface() + 1.5 - Math.sin(eye.pitch) * look.far, surface() + 0.8) }
+  if (!state.boat) return; const off = ship.heading - behind; behind = dt ? behind + off * (1 - Math.exp(-dt / 1.6)) : ship.heading; const way = onDeck() ? ship.heading : behind
+  if (onDeck()) { aboard.setFromEuler(turnBy.set(ship.roll, -ship.heading, ship.pitch, 'YZX')).multiply(glance.setFromEuler(turnBy.set(look.pitch, look.yaw - Math.PI / 2, 0, 'YXZ'))); const d = ahead.set(0, 0, -1).applyQuaternion(aboard); eye.yaw = Math.atan2(-d.x, -d.z); eye.pitch = Math.asin(Math.min(Math.max(d.y, -1), 1)) } else { eye.yaw = -way - Math.PI / 2 + look.yaw; eye.pitch = look.pitch }
+  if (onDeck()) { const [x, y, z] = ship.world(...(state.boat === 4 ? BY_ROD : WHEEL)); eye.x = x; eye.y = y; eye.z = z } else { const c = Math.cos(eye.pitch), mid = state.boat === 3 ? 12 : 3; eye.x = ship.x - Math.cos(way) * mid + Math.sin(eye.yaw) * c * look.far; eye.z = ship.z - Math.sin(way) * mid + Math.cos(eye.yaw) * c * look.far; eye.y = Math.max(surface() + 1.5 - Math.sin(eye.pitch) * look.far, surface() + 0.8) }
 }
 function steer(dt: number) {
   const on = (k: string) => +keys.has(k); ship.throttle = Math.min(Math.max(ship.throttle + (on('KeyW') - on('KeyS')) * dt * 0.6, -1), 1); if (on('KeyX')) ship.throttle = 0; panel.ease((on('KeyE') - on('KeyQ')) * dt * 0.25)
   const h = on('KeyD') - on('KeyA') + on('ArrowRight') - on('ArrowLeft'); ship.helm = h ? Math.min(Math.max(ship.helm + h * dt * 1.2, -1), 1) : ship.helm - Math.sign(ship.helm) * Math.min(Math.abs(ship.helm), dt * 1.2)
 }
 renderer.domElement.addEventListener('wheel', e => { look.far = Math.min(Math.max(look.far * (1 + Math.sign(e.deltaY) * 0.1), 12), 200) }, { passive: true })
-addEventListener('keydown', e => { if (!(e.target instanceof HTMLSelectElement)) keys.add(e.code); if (e.code === 'KeyL' && state.boat && !e.repeat) hull.lit = !hull.lit; if (e.code === 'KeyK' && state.boat && !e.repeat) hull.below = !hull.below; if (e.code === 'KeyT' && state.boat && !e.repeat) tieUp(); if (e.code === 'KeyF' && state.boat && !e.repeat) panel.hoist(); if (e.code === 'KeyG' && state.boat && !e.repeat) useAnchor(); if (e.code === 'KeyC' && state.boat && !e.repeat) cutFree(); if (e.code === 'F2') { e.preventDefault(); $('#debug').click() } if (e.code === 'KeyH') document.body.classList.toggle('clean'); const n = +e.key; if (n >= 1 && n <= VIEWS.length) setView(n - 1) })
-addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear())
-renderer.domElement.onpointermove = e => { if (e.buttons) { const o = state.boat ? look : eye; o.yaw += e.movementX * 0.003; o.pitch = Math.min(Math.max(o.pitch + e.movementY * 0.003, -1.5), state.boat > 1 ? 0.1 : 1.5) } }
+addEventListener('keydown', e => { if (!(e.target instanceof HTMLSelectElement)) keys.add(e.code); if (e.code === 'KeyL' && state.boat && !e.repeat) hull.lit = !hull.lit; if (e.code === 'KeyK' && state.boat && !e.repeat) hull.below = !hull.below; if (e.code === 'KeyT' && state.boat && !e.repeat) tieUp(); if (e.code === 'KeyF' && state.boat && !e.repeat) panel.hoist(); if (e.code === 'KeyG' && state.boat && !e.repeat) useAnchor(); if (e.code === 'KeyC' && state.boat && !e.repeat) cutFree(); if (e.code === 'Space' && state.boat && !(e.target instanceof HTMLSelectElement)) { e.preventDefault(); if (!e.repeat) fishPanel.down() } if ((e.code === 'Enter' || e.code === 'Backspace') && state.boat && fishing.state === 'landed') { e.preventDefault(); if (e.code === 'Enter') fishing.keep(); else fishing.release(spotNow) } if (e.code === 'F2') { e.preventDefault(); $('#debug').click() } if (e.code === 'KeyH') document.body.classList.toggle('clean'); const n = +e.key; if (n >= 1 && n <= VIEWS.length && !e.repeat) goTo(n - 1) })
+addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Space') fishPanel.held = false }); addEventListener('blur', () => { keys.clear(); fishPanel.held = false })
+renderer.domElement.onpointermove = e => { if (e.buttons) { const o = state.boat ? look : eye; o.yaw += e.movementX * 0.003; o.pitch = Math.min(Math.max(o.pitch + e.movementY * 0.003, -1.5), state.boat && !onDeck() ? 0.1 : 1.5) } }
 const resize = () => { renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix() }
 addEventListener('resize', resize); resize()
 
@@ -285,8 +316,8 @@ const first = Math.min(Math.max(+(q.get('sea') ?? LIVE + 1) - 1, 0), LIVE); setS
 setView(Math.min(Math.max(+(q.get('view') ?? 1) - 1, 0), VIEWS.length - 1))
 const mirror = shared.mirror!
 // Edges are smoothed twice: four samples a pixel while drawing, then once over the finished picture for what those miss, such as wires against a bright sky.
-const film = new THREE.RenderPipeline(renderer); film.outputColorTransform = false; film.outputNode = fxaa(renderOutput(pass(scene, camera, { samples: 4 }))) as any; const smooth = !q.has('rough'), show = () => { if (smooth) film.render(); else renderer.render(scene, camera) }
-const lights = (time = state.time) => { if (state.traffic) field.trains.paint(renderer); hull.cast(renderer); mirror.draw(renderer, camera, state.water && !U.under.value, [{ group: hull.group, on: state.boat > 0, level: ship.y + ship.sit[0] }, { group: harbour.group, on: harbour.near, level: surface() }, { group: others.hulls, on: others.near && state.traffic, level: surface() }, { group: wild.bodies, on: wild.near && state.wild, level: surface() }]); if (state.caustics || state.shafts) caustics.draw(state.shafts && eye.y - surface() < 15, time) }
+const view3 = pass(scene, camera, { samples: 4 }), film = new THREE.RenderPipeline(renderer); film.outputColorTransform = false; film.outputNode = fxaa(renderOutput(view3)) as any; const smooth = !q.has('rough'), show = () => { if (smooth) film.render(); else renderer.render(scene, camera) }
+const lights = (time = state.time) => { if (state.traffic) field.trains.paint(renderer); hull.cast(renderer); mirror.draw(renderer, camera, state.water && !U.under.value, [{ group: hull.group, on: state.boat > 0, level: ship.y + ship.sit[0] }, { group: harbour.group, on: harbour.near, level: surface() }, { group: others.hulls, on: others.near && state.traffic, level: surface() }, { group: wild.bodies, on: wild.near && (state.wild || state.boat > 0), level: surface() }]); if (shared.caustics && (state.caustics || state.shafts)) caustics.draw(state.shafts && eye.y - surface() < 15, time) }
 setClear(+(q.get('clear') ?? 0) / 2)
 /** Clouds, rain and the light under them, each frame. */
 let seenWas: unknown = null, hourWas = 0
@@ -300,10 +331,10 @@ let last = performance.now(), frames = 0, since = last, cpu = 0, gpu: number | n
 const timer = new THREE.GPUTimer(renderer)
 function place(budget: number) {
   if (Math.hypot(eye.x - origin.x, eye.z - origin.z) > 500) { origin.x = Math.round(eye.x); origin.z = Math.round(eye.z); U.origin.value.set(origin.x, origin.z) }
-  camera.position.set(eye.x - origin.x, eye.y, eye.z - origin.z); if (state.boat === 1) camera.quaternion.copy(aboard); else camera.rotation.set(eye.pitch, eye.yaw, 0, 'YXZ'); hull.place(ship, origin.x, origin.z, eye.x, eye.z, state.boat > 0, camera.fov, renderer.domElement.height); if (wake) { wake.place(ship, eye.x, eye.z, origin.x, origin.z); wake.on.value = +(state.boat > 0 && state.wake) }
-  water.position.set(camera.position.x, surface(), camera.position.z); field.place(eye.x, eye.z); if (pond && eye.y < 60) { pond.place(eye.x, eye.z, solids, fresh); fresh = false } harbour.showRopes(ship); potView.group.visible = state.water && !state.depths; if (potView.group.visible) potView.place(eye.x, eye.y, eye.z, origin.x, origin.z, surface(), bay.currents.flow(eye.x, eye.z, moment) as [number, number], camera.fov, renderer.domElement.height, pots.caught ? ship.world(-5.6, 0, 0) : null); harbour.place(eye.x, eye.z, eye.y, origin.x, origin.z, state.time, camera.fov, renderer.domElement.height, renderer.toneMappingExposure, here.wind); if (pond) pond.on.value = +(state.near && eye.y < 60 && !harbour.inside(eye.x, eye.z)); caustics.place(eye.x, eye.z, eye.yaw); sea.place(eye.yaw, state.boat === 1 && Math.abs(ship.roll) > 0.3 ? 1.5 : eye.pitch, camera.aspect, camera.fov); if (Math.abs(eye.y - skyAt) > Math.max(20, skyAt * 0.15)) light()
+  camera.position.set(eye.x - origin.x, eye.y, eye.z - origin.z); if (onDeck()) camera.quaternion.copy(aboard); else camera.rotation.set(eye.pitch, eye.yaw, 0, 'YXZ'); hull.place(ship, origin.x, origin.z, eye.x, eye.z, state.boat > 0, camera.fov, renderer.domElement.height); if (wake) { wake.place(ship, eye.x, eye.z, origin.x, origin.z); wake.on.value = +(state.boat > 0 && state.wake) }
+  water.position.set(camera.position.x, surface(), camera.position.z); field.place(eye.x, eye.z); if (pond && eye.y < 60) { pond.place(eye.x, eye.z, solids, fresh); fresh = false } harbour.showRopes(ship); potView.group.visible = state.water && !state.depths; if (potView.group.visible) potView.place(eye.x, eye.y, eye.z, origin.x, origin.z, surface(), bay.currents.flow(eye.x, eye.z, moment) as [number, number], camera.fov, renderer.domElement.height, pots.caught ? ship.world(-5.6, 0, 0) : null); harbour.place(eye.x, eye.z, eye.y, origin.x, origin.z, state.time, camera.fov, renderer.domElement.height, renderer.toneMappingExposure, here.wind); if (pond) pond.on.value = +(state.near && eye.y < 60 && !harbour.inside(eye.x, eye.z)); caustics.place(eye.x, eye.z, eye.yaw); sea.place(eye.yaw, onDeck() && Math.abs(ship.roll) > 0.3 ? 1.5 : eye.pitch, camera.aspect, camera.fov); if (Math.abs(eye.y - skyAt) > Math.max(20, skyAt * 0.15)) light()
   if (state.traffic) traffic.update(state.clock, eye, windAt); others.place(traffic.list, traffic.trains, traffic.planes, eye.x, eye.y, eye.z, origin.x, origin.z, state.time, camera.fov, renderer.domElement.height, renderer.toneMappingExposure, surface(), base.cloud.base, base.cloud.cover, state.traffic && state.water && !state.depths)
-  wild.place(life, eye.x, eye.z, origin.x, origin.z, state.time, camera.fov, renderer.domElement.height, state.wild && state.water && !state.depths && eye.y < 600)
+  wild.place(life, eye.x, eye.z, origin.x, origin.z, state.time, camera.fov, renderer.domElement.height, (state.wild || state.boat > 0) && state.water && !state.depths && eye.y < 600, fishSeen(state.time)); tackle.place(ship, origin.x, origin.z, fishing.state === 'away' ? null : hookAt, fishing.state === 'landed' ? 0 : fishing.line - Math.hypot(tackle.tip.x + ship.x - hookAt[0], tackle.tip.y - hookAt[1], tackle.tip.z + ship.z - hookAt[2]), camera.fov, renderer.domElement.height, state.boat > 0)
   stars.look(camera.fov, renderer.domElement.height, state.time); marks.place(origin.x, origin.z, state.time, renderer.toneMappingExposure); marks.group.visible = state.marks && !state.depths; wrecks.mesh.position.set(wrecks.x - origin.x, 0, wrecks.z - origin.z)
   { const on = +(state.caps && state.water), [x, z] = heading(here.from); U.spume.value = on * 3.9 / spraySight(weather.wind); U.spumeTop.value = sprayTop(here.wind); U.blown.value.set(x * here.wind * 0.8 * (state.time % 4000) - origin.x % 1e4, z * here.wind * 0.8 * (state.time % 4000) - origin.z % 1e4) }
   spray.update(eye.x, eye.z, field, here.wind, here.from, state.time, state.caps && state.water && !U.under.value, 2 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height); exposure(); hull.shine(renderer.toneMappingExposure); const off = eye.y - surface(), close = state.water && Math.abs(off) < 2.5, swell = close && state.waves ? waves.at(eye.x - field.drift.x, eye.z - field.drift.z, state.time) : 0
@@ -312,16 +343,16 @@ function place(budget: number) {
   floor.group.visible = state.plants && state.floor && !state.depths; if (floor.group.visible) floor.update(eye.x, eye.y, eye.z, origin.x, origin.z)
   trees.group.visible = state.trees && !state.depths; if (trees.group.visible) ready = trees.update(eye.x, eye.y, eye.z, origin.x, origin.z, state.time, budget) && ready
 }
-renderer.setAnimationLoop(() => {
+const frame = () => {
   const now = performance.now(), dt = Math.min((now - last) / 1000, 0.1); last = now
-  if (state.boat) steer(dt); panel.update(now, state.boat > 0); speedo.update(now, state.boat > 0)
+  if (state.boat) steer(dt); panel.update(now, state.boat > 0); fishPanel.update(now, state.boat > 0); speedo.update(now, state.boat > 0)
   const v = state.boat ? 0 : (keys.has('ShiftLeft') ? 12 : 1) * Math.max(6, eye.y * 0.8) * dt, f = +keys.has('KeyW') - +keys.has('KeyS'), s = +keys.has('KeyD') - +keys.has('KeyA')
   eye.x += (-Math.sin(eye.yaw) * f + Math.cos(eye.yaw) * s) * v; eye.z += (-Math.cos(eye.yaw) * f - Math.sin(eye.yaw) * s) * v; eye.y += (+keys.has('KeyE') - +keys.has('KeyQ')) * v
   eye.y = Math.max(eye.y, terrain.height(eye.x, eye.z) + 0.4)
   const time = !busy; if (time) timer.begin()
   try {       // the timer must stop even if a frame goes wrong, or every later frame fails too
-    if (state.run) { state.time += dt; state.clock += dt * 1000 * state.speed; const f = bay.currents.flow(eye.x, eye.z, moment); field.drift.x += f[0] * dt; field.drift.z += f[1] * dt; field.blow(dt); sail(dt, state.time); if (state.wild) living(dt) }
-    ride(state.run ? dt : 0); place(settle ? 1e9 : 5); settle = false       // a jump builds everything at once; moving streams tiles in
+    if (state.run) { state.time += dt; state.clock += dt * 1000 * state.speed; const f = bay.currents.flow(eye.x, eye.z, moment); field.drift.x += f[0] * dt; field.drift.z += f[1] * dt; field.blow(dt); sail(dt, state.time); fish(dt); if (state.wild) living(dt) }
+    if (state.boat) castFrom(); ride(state.run ? dt : 0); place(settle ? 1e9 : 5); settle = false       // a jump builds everything at once; moving streams tiles in
     slow(); weatherNow(dt, v > 300 ? 8 : 1); sea.time.value = state.time
     if (state.water) { waves.update(state.time); if (caps && state.caps && state.run) caps.run(dt); if (pond && state.near && state.run && eye.y < 60) pond.run(dt); lights() }
     show()
@@ -332,7 +363,20 @@ renderer.setAnimationLoop(() => {
     showTime(); if (!trouble) tell(); $('#stats').textContent = `${Math.round(frames / (now - since) * 1000)} fps   main ${(cpu / frames).toFixed(1)} ms   GPU ${gpu === null ? 'n/a' : gpu.toFixed(2) + ' ms'}\n${land.count} tiles, ${renderer.info.render.drawCalls} draws\n${h < surface() ? `Depth ${(surface() - h).toFixed(1)} m` : `Land ${h.toFixed(1)} m`}\n${new Date(state.clock + 36e6).toISOString().slice(0, 16).replace('T', ' ')}, tide ${(surface() + bay.tide.mean).toFixed(2)} m, current ${(Math.hypot(...bay.currents.flow(eye.x, eye.z, moment)) * 1.944).toFixed(1)} knots\nWaves ${waves.height.value.toFixed(2)} m, wind ${(here.wind * 1.944).toFixed(0)} knots from ${Math.round(here.from)}${here.rain > 0.1 ? `, rain ${here.rain.toFixed(0)} mm/h` : ''}${state.boat ? `\n${(ship.u * 1.944).toFixed(1)} knots, engine ${Math.round(ship.throttle * 100)}%, rudder ${Math.round(ship.rudder * 57.3)}\n${ship.aground > 0.005 ? `AGROUND, ${Math.round(ship.aground * 100)}% of her weight` : `${ship.under.toFixed(1)} m under the keel`}\nW S engine, A D rudder, X neutral, T ties up or casts off, G anchor\nQ E haul in, let out sails, H hides the menus\nDrag to look, wheel to zoom` : '\nW A S D move, Q E down and up, drag to look'}`
     frames = 0; cpu = 0; since = now
   }
-})
+}
+/** Behind the loading bar: builds what is in sight, then gets every kind of thing ready to draw, the boat too, so that going aboard or round the bay does not freeze. Anything that fails here is only drawn later than it could have been. */
+async function makeReady() {
+  place(1e9); settle = false; slow(); weatherNow(0); await settled(renderer)
+  try {
+    await loading.part(DRAWING, true); const steps = [waves, caps, pond, wake].flatMap(o => Object.values(o ?? {}).flat().filter((n: any) => n?.isComputeNode)) as any[]; let a = 0, b = 0, of = 1; const tell = () => loading.count(a + b, of + steps.length)
+    // The programs that move the water and those that draw things are made side by side.
+    await Promise.all([steps.length ? (renderer as any).compileComputeAsync(steps, () => { a++; tell() }) : null, (async () => { (view3 as any)._setupRenderTarget(renderer); await prepare(renderer, scene, camera, smooth ? (view3 as any).renderTarget : null, (n, t) => { b = n; of = t; tell() }) })()])
+    await loading.part(KETCHES, true); const things = [hull.group, harbour.group, others.hulls, wild.bodies]; let n = 0; for (const g of things) { await prepare(renderer, g, camera, mirror.target, (d, t) => loading.count(n + d / t, things.length + 1)); n++ }
+    const was = hull.group.visible; hull.group.visible = true; hull.cast(renderer); hull.group.visible = was; await settled(renderer)
+  } catch (e) { console.warn('Not everything could be prepared:', e) }
+  await loading.part(FIRST); last = performance.now(); frame(); await settled(renderer); console.info('Loading took', JSON.stringify(await loading.done())); last = since = performance.now(); frames = 0; cpu = 0
+}
+await makeReady(); renderer.setAnimationLoop(frame)
 /** Development only: draws one view and saves it as docs/<name>.jpg through the dev server. */
 async function capture(name: string, at = 20, warm = 12) {
   slow(); for (let i = 0; i < 100 && waiting(); i++) await new Promise(r => setTimeout(r, 50))
@@ -343,4 +387,4 @@ async function capture(name: string, at = 20, warm = 12) {
   const b = await new Promise<Blob | null>(r => renderer.domElement.toBlob(r, 'image/jpeg', 0.9))
   state.run = true; return (await fetch('/capture/' + name, { method: 'POST', body: b })).text()
 }
-Object.assign(window, { bay: { life, wild, traffic, others, pots, potView, useAnchor, cutFree, mirror, film, tieUp, harbour, ship, hull, wake, sail, launch, board, look, stars, clouds, rain, here: () => here, weather: () => weather, marks, pond, solids, model: bay, setClock, waiting, slow, moment: () => moment, capture, toWorld, floor, trees, forest, waves, field, caustics, U, setClear, sea, setSea, apply, sync, light, eye, state, setView, setTide, terrain, land, renderer, scene, camera, place, stats: () => ({ gpu, ready, tiles: land.count, draws: renderer.info.render.drawCalls, tris: renderer.info.render.triangles }) } })
+Object.assign(window, { bay: { fishing, fishPanel, tackle, spot: () => spotNow, life, wild, traffic, others, pots, potView, useAnchor, cutFree, mirror, film, tieUp, harbour, ship, hull, wake, sail, launch, board, look, stars, clouds, rain, here: () => here, weather: () => weather, marks, pond, solids, model: bay, setClock, waiting, slow, moment: () => moment, capture, toWorld, floor, trees, forest, waves, field, caustics, U, setClear, sea, setSea, apply, sync, light, eye, state, setView, setTide, terrain, land, renderer, scene, camera, place, stats: () => ({ gpu, ready, tiles: land.count, draws: renderer.info.render.drawCalls, tris: renderer.info.render.triangles }) } })

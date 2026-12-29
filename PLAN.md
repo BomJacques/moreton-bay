@@ -113,6 +113,10 @@ Container ships keeping to the real shipping channels, other sailing boats, and 
 
 **(k) Birds and fish:** cormorants that fly high, sit low and dive; swallows skimming the water; pelicans; terns over baitfish; fish that jump at random at night, with rings and a glint of moonlight.
 
+**For (g), measured 29 December 2026:** aboard, the picture takes 23 to 25 ms (40 to 44 frames a second); with nobody aboard, 16. See `docs/fishing.md`.
+
+**(l) was built on 29 December 2026:** see `docs/fishing.md`. Left over: the marine park's no-fishing zones (their boundaries could not be read), crab pots of your own, weed and rock snags.
+
 **(l) Fishing:** rod and line from the ketch, bait and depth, fish by place, tide and hour, landing one. Which fish live where comes from published sources; size and bag limits are shown.
 
 **(m) GPS:** bring in and save tracks and waypoints as GPX; follow a real trip in the bay with distance, bearing and time to go. A track may show where someone lives, so files stay on this computer.

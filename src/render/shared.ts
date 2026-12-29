@@ -200,7 +200,7 @@ export interface Mix { kd: N; c: N; above: N; a: N; b: N }
 export const waterAt = (xz: N): Mix => {
   const q = xz.add(U.origin).div(SIZE).add(0.5), v = mix(float(0.42), (texture(shared.silt, q) as N).level(0).r, U.types) as N, col = (t: N): N => t.mul(COLS - 1).add(0.5).div(COLS), row = (t: N, k: number): N => (texture(table, vec2(t, (k + 0.5) / ROWS)) as N).level(0)
   // Stirred mud is added to what the water already holds, then looked up as the kind of water with that much silt.
-  const all = exp(row(col(v), 0).a).add(byHand(shared.stirred, q, MN, MN).r.add(shared.wake ? shared.wake.washAt(xz.sub(shared.wake.eye)).z : 0).mul(U.stir)), u = col(row(col(log(all.div(SILT_LOW)).div(Math.log(SILT_HIGH / SILT_LOW)).clamp(0, 1)), 1).a), r = (k: number) => row(u, k).rgb
+  const all = exp(row(col(v), 0).a).add((shared.wake ? byHand(shared.stirred, q, MN, MN).r : float(0)).add(shared.wake ? shared.wake.washAt(xz.sub(shared.wake.eye)).z : 0).mul(U.stir)), u = col(row(col(log(all.div(SILT_LOW)).div(Math.log(SILT_HIGH / SILT_LOW)).clamp(0, 1)), 1).a), r = (k: number) => row(u, k).rgb
   return { kd: r(0), c: r(1), above: r(2), a: r(3), b: r(4) }
 }
 /** Light that deep water sends back, as seen from the air. */

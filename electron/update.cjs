@@ -47,7 +47,7 @@ class Updater {
     try {
       fs.mkdirSync(path.join(this.store, 'files'), { recursive: true })
       for (const p of this.need) {
-        const b = await this.get(`${this.base}/download/v${m.version}/${p.name}`, n => { this.state.now = n }); if (!b || b.length !== p.size || sha(b) !== p.sha256) throw new Error('What arrived was not what was sent. Try again.')
+        const b = await this.get(`${this.base}/latest/download/${p.name}`, n => { this.state.now = n }); if (!b || b.length !== p.size || sha(b) !== p.sha256) throw new Error('What arrived was not what was sent. Try again.')
         const all = gunzipSync(b, { maxOutputLength: MOST }); let at = 0; for (const f of p.files) { const v = m.files[f], part = all.subarray(at, at += v.size); if (part.length !== v.size || sha(part) !== v.sha256) throw new Error('What arrived was not what was sent. Try again.'); if (!this.have(f, m)) { fs.writeFileSync(this.file(v.sha256) + '.new', part); fs.renameSync(this.file(v.sha256) + '.new', this.file(v.sha256)) } } this.state.done += p.size; this.state.now = 0
       }
       if (Object.keys(m.files).some(f => !this.have(f, m))) throw new Error('Some files are missing. Try again.'); this.save({ list: m, tries: 0 }); this.tidy(m); this.state.step = 'ready'

@@ -216,6 +216,16 @@ Planned works are in the state's [draft master plan, June 2024](https://tmr.qld.
 | Fish leaping at night, now and then | **local knowledge** from the user | |
 | Height, length and number of leaps | **estimated** | |
 
+## Fishing (29 December 2026)
+| What | Kind | From |
+|---|---|---|
+| Smallest and largest sizes, bag limits | published; the page was last updated 11 December 2026 | [Queensland Government, tidal waters](https://www.qld.gov.au/recreation/activities/boating-fishing/rec-fishing/rules/limits-tidal) |
+| Snapper closed 15 July to 15 August | from a 2024 newspaper column; the official page says only that there is a closed season | [Moreton Daily](https://www.moretondaily.com.au/news/fishing-tips-whats-biting-in-moreton-bay-in-august) |
+| Whiting on shallow flats on the rising tide, early and late; flathead on the ebb; tailor early, late and at night on reef edges and in open water; snapper and grass emperor on reefs; school mackerel in open water, August good; which baits | local reports of one columnist, 2024 and 2025 | Moreton Daily, [October](https://www.moretondaily.com.au/news/how-to-catch-snapper-whiting-and-more-in-moreton-bay), [December](https://www.moretondaily.com.au/news/fishing-tips-moreton-bay-in-december), [August](https://www.moretondaily.com.au/news/fishing-tips-whats-biting-in-moreton-bay-in-august) |
+| Depths, usual and largest sizes, weight for length, strength, speed, other months and hours, how often they bite | **estimated**; bites come much sooner than in life | |
+| Sea floor under the bait | the habitat maps above | |
+| No-fishing (green) zones of the Moreton Bay Marine Park | **missing**: the pages that hold their boundaries refused to open | |
+
 ## Gaps
 1. **Eastern water clarity** has no station data in the files found.
 2. **Pearl Channel.** Remembered by the user as about 100 ft deep, and as the place where the water changes colour. Position not confirmed: a gazetteer gives 27.083 S 153.317 E (rounded), a [fishing guide](https://www.fishingspots.com.au/s/pearl-channel/) 27.165 S 153.244 E, about 11 km apart. The grid has a 112 ft channel at 27.12 S 153.35 E. The satellite's silt drops by about half near 153.28 to 153.29 E, between 27.12 and 27.15 S, which fits the user's memory.
