@@ -45,6 +45,7 @@ import { LifeView, Rings } from './render/life.ts'
 import { U, seeTowns, setSky, glare, skyAndSun, openWater, wetEye, shared, setClear, setStirred, setHaze, spumeOver } from './render/shared.ts'
 import { spraySight, sprayTop } from './sim/whitecaps.ts'
 import { VIEWS } from './views.ts'
+import { startUpdates } from './update.ts'
 
 const q = new URLSearchParams(location.search), $ = (s: string) => document.querySelector(s) as HTMLElement
 if (q.has('clean')) document.body.classList.add('clean')
@@ -193,6 +194,7 @@ function setClock(k: number) {
   if (!k) state.clock = Date.parse(VIEWS[state.view].time + ':00+10:00'); setLevel(); moveSun(true); jump = true
 }
 
+startUpdates($('#update'), $('#version'), $('#renew') as HTMLButtonElement)
 const rows = $('#controls'), switches = $('#switches')
 // Panels fold away by their headings; the check boxes and the numbers are for development, so they stay shut until asked for. The browser remembers which were left open.
 const remember = (name: string, open?: boolean): boolean | null => { try { if (open !== undefined) localStorage.setItem(`bay-${name}`, open ? '1' : '0'); const v = localStorage.getItem(`bay-${name}`); return v === null ? null : v === '1' } catch { return null } }
