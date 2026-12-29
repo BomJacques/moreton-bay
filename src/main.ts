@@ -11,7 +11,7 @@ import { Stars } from './render/stars.ts'
 import { planeLevel, turns, type Moment, type Plane } from './sim/tide.ts'
 import parts from './sim/tideparts.json'
 import { Bay } from './sim/bay.ts'
-import { DAYS, WEATHERS, carried, felt, heading, hourOf, local, weatherAt, type Weather } from './sim/weather.ts'
+import { DAYS, WEATHERS, carried, felt, heading, hourOf, local, outlook, weatherAt, weatherOver, type Weather } from './sim/weather.ts'
 import { TerrainView } from './render/terrain.ts'
 import { Water } from './render/water.ts'
 import { Waves } from './render/waves.ts'
@@ -78,7 +78,7 @@ const eye = { x: 0, y: 2, z: 0, yaw: 0, pitch: 0 }, origin = { x: 1e9, z: 1e9 }
 const state = { view: 0, tide: null as Plane | null, clock: 0, speed: 1, puffs: true, stir: true, near: true, wake: true, boat: 0, caps: true, shade: true, marks: true, clouds: true, rain: true, water: true, curve: true, detail: true, colour: true, depths: false, waves: true, ripples: true, rough: true, bend: true, air: true, types: true, floor: true, caustics: true, glow: true, shafts: true, trees: true, plants: true, sea: 1, time: 20, run: true }
 let settle = true, skyJump = true, hazeWas = 1
 /** The bay's real weather once it has been asked for, and whether it is the one in use. */
-let live: Live | null = null, onLive = false; const LIVE = WEATHERS.length + DAYS.length, note = document.createElement('div'); note.id = 'live'; document.querySelector('#controls')!.after(note)
+let live: Live | null = null, onLive = false; const LIVE = WEATHERS.length + DAYS.length, note = document.createElement('div'); note.id = 'live'; document.querySelector('#controls')!.after(note); const ahead3 = document.createElement('div'); ahead3.id = 'coming'; note.after(ahead3)
 /** A line under the controls: what went wrong, or where the live weather comes from. */
 let trouble = ''; const say = (words: string) => { trouble = words; tell() }, tell = () => {
   note.replaceChildren(); if (trouble) { note.textContent = trouble; return } if (!onLive || !live) return
@@ -141,16 +141,17 @@ function wet(): [number, number] {
 const stamp = (w: Weather) => `${w.name} ${Math.round(w.wind * 1.4)} ${Math.round(w.from / 9)}`
 /** Wind set by hand, m/s and degrees it blows from, in place of the weather's own. The clouds keep riding the weather's wind, or they would leap across the sky. */
 let ownWind: { wind: number; from: number } | null = null
-const skyAtHour = (h: number) => day ? weatherAt(day, h) : WEATHERS[Math.min(state.sea, WEATHERS.length - 1)], windAt = (h: number): Weather => ownWind ? { ...skyAtHour(h), ...ownWind } : skyAtHour(h), storms = () => day?.storms ?? [], shift = () => carried(skyAtHour, hourOf(state.clock))
+const skyAtHour = (h: number) => day ? weatherAt(day, h) : WEATHERS[Math.min(state.sea, WEATHERS.length - 1)], windAt = (h: number, x = eye.x, z = eye.z): Weather => { const w = day ? weatherOver(day, h, x, z) : skyAtHour(h); return ownWind ? { ...w, ...ownWind } : w }, storms = () => day?.storms ?? [], shift = () => carried(skyAtHour, hourOf(state.clock))
 /** The weather of the moment: the day's, the wind and rain at the eye, and the wind the waves have felt. */
 function feel() {
-  const h = hourOf(state.clock), d = day; base = windAt(h); here = local(base, storms(), h, eye.x, eye.z); here.rain = state.clouds ? here.rain + clouds.shower(base, shift(), eye.x, eye.z) : 0
+  const h = hourOf(state.clock), d = day; base = windAt(h); clouds.front = d?.front && !ownWind ? { way: heading(d.front.to + 180), at: m => { const [a, b] = heading(d.front!.to + 180); return windAt(h, eye.x + a * m, eye.z + b * m) } } : null; here = local(base, storms(), h, eye.x, eye.z); here.rain = state.clouds ? here.rain + clouds.shower(base, shift(), eye.x, eye.z) : 0
   weather = d ? { ...base, ...felt(k => local(windAt(k), d.storms, k, eye.x, eye.z), h) } : base; field.setWeather(base, weather.wind); caps?.set(weather.wind, waves.steep); U.wet.value = +(state.rain && state.clouds && (base.cloud.shower > 0.01 || storms().length > 0))
+  const soon = d && outlook(k => local(windAt(Math.min(k, 24)), d.storms, k, eye.x, eye.z), h), text = soon ? `⚠ ${soon.text}` : ''; if (ahead3.textContent !== text) ahead3.textContent = text
 }
 /** Live weather: real hours of the real day under the clock, asked for again every half hour. */
 let asking = 0
 async function goLive() {
-  const mine = ++asking; let got: Live; try { got = await Live.load() } catch (e) { if (mine !== asking) return false; say(`Live weather could not be fetched (${e instanceof Error ? e.message : e}). Using a made-up day.`); if (!onLive) sync(); return false }
+  const mine = ++asking; let got: Live; try { got = await Live.load() } catch (e) { if (mine !== asking) return false; say(`Live weather has not arrived yet (${e instanceof Error ? e.message : e}). Using a made-up day, and trying again every half minute.`); if (!onLive) sync(); setTimeout(() => { if (mine === asking) void goLive() }, 3e4); return false }
   if (mine !== asking) return false; live = got       // another weather was picked while this was on its way
   if (!onLive) state.clock = Date.now(); onLive = true; ownWind = null; state.sea = LIVE; follow(true); setLevel(); moveSun(true); jump = skyJump = true; sync(); say(''); return true
 }
@@ -223,7 +224,7 @@ function berth(x: number, z: number): [number, number] {
   const deep = (a: number, b: number) => surface() - terrain.height(a, b) > KETCH.draft + 1
   for (let r = 0; r < 6000; r = r * 1.25 + 12) for (let k = 0; k < 16; k++) { const a = k * 0.3927 + Math.atan2(-Math.cos(eye.yaw), -Math.sin(eye.yaw)), px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (deep(px, pz) && deep(px + 25, pz) && deep(px - 25, pz) && deep(px, pz + 25) && deep(px, pz - 25)) return [px, pz] } return [x, z]
 }
-function launch(x: number, z: number, heading: number) { [x, z] = harbour.berth(x, z, heading, KETCH.length + 3, KETCH.beam / 2 + 0.3, (a, b) => surface() - terrain.height(a, b)); ship.put(x, z, heading, surface(), bay.currents.flow(x, z, moment)); pots.free(ship); cutting = 0; wake?.fresh() }
+function launch(x: number, z: number, heading: number) { [x, z] = harbour.berth(x, z, heading, KETCH.length + 3, KETCH.beam / 2 + 0.3, (a, b) => surface() - terrain.height(a, b)); ship.put(x, z, heading, surface(), bay.currents.flow(x, z, moment)); pots.free(ship); cutting = 0; wake?.fresh(); hull.dry() }
 function board(i: number) {
   const was = state.boat; state.boat = i; if (!was && i) { const f = [-Math.sin(eye.yaw), -Math.cos(eye.yaw)]; launch(...berth(eye.x + f[0] * 18, eye.z + f[1] * 18), Math.atan2(f[1], f[0])) }
   Object.assign(look, [{}, { yaw: 0, pitch: -0.06 }, { yaw: 0.35, pitch: -0.24, far: 32 }, { yaw: 0, pitch: -1.05, far: 57 }][i]); lens(); if (i) { ride(); if (!was) settle = true } boatBox.selectedIndex = i
@@ -238,7 +239,7 @@ function sail(dt: number, time: number) {
   const around: Around = { flow, wind: [wx * here.wind, wz * here.wind], bed: (x, z) => terrain.height(x, z), mud: mudAt, grip: gripAt, surface: (x, z) => {
     const dx = x - x0, dz = z - z0, a = Math.min(Math.max((dx * ch + dz * sh) / L + 2, 0), 3.999), b = Math.min(Math.max((-dx * sh + dz * ch) / W + 1, 0), 1.999), i = Math.floor(a), j = Math.floor(b), u = a - i, v = b - j, h = (p: number, q: number) => { const o = (q * 5 + p) * 2; return sea5[o] + sea5[o + 1] * late }
     return surface() + k * ((h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v) } }
-  ship.hoist = hull.set.value; ship.run(dt, around); if (harbour.near) harbour.fend(ship, KETCH.length * 0.94, t => KETCH.plan(t) * KETCH.beam * 0.47); potWatch(dt, flow as [number, number]); hull.trim(ship, around.wind, time, dt); hull.soak(ship, around.surface, dt, here.rain); if (state.caps) spray.sail(ship, dt, time); late = 0; if (wake && state.wake) wake.run(ship, dt, time, flow, depth, mud, state.caps ? spray.landed(time) : [])
+  ship.hoist = hull.set.value; ship.run(dt, around); if (harbour.near) harbour.fend(ship, KETCH.length * 0.94, t => KETCH.plan(t) * KETCH.beam * 0.47); potWatch(dt, flow as [number, number]); hull.trim(ship, around.wind, time, dt); hull.soak(ship, dt, here.rain, here.wind, time); if (state.caps) spray.sail(ship, dt, time); late = 0; if (wake && state.wake) wake.run(ship, dt, time, flow, depth, mud, state.caps ? spray.landed(time) : [])
 }
 /** Puts the eye on board or behind her. Aboard, it leans and turns with her, right over if need be. */
 const aboard = new THREE.Quaternion(), glance = new THREE.Quaternion(), turnBy = new THREE.Euler(), ahead = new THREE.Vector3()
@@ -252,7 +253,7 @@ function steer(dt: number) {
   const h = on('KeyD') - on('KeyA') + on('ArrowRight') - on('ArrowLeft'); ship.helm = h ? Math.min(Math.max(ship.helm + h * dt * 1.2, -1), 1) : ship.helm - Math.sign(ship.helm) * Math.min(Math.abs(ship.helm), dt * 1.2)
 }
 renderer.domElement.addEventListener('wheel', e => { look.far = Math.min(Math.max(look.far * (1 + Math.sign(e.deltaY) * 0.1), 12), 200) }, { passive: true })
-addEventListener('keydown', e => { if (!(e.target instanceof HTMLSelectElement)) keys.add(e.code); if (e.code === 'KeyL' && state.boat && !e.repeat) hull.lit = !hull.lit; if (e.code === 'KeyK' && state.boat && !e.repeat) hull.below = !hull.below; if (e.code === 'KeyT' && state.boat && !e.repeat) tieUp(); if (e.code === 'KeyG' && state.boat && !e.repeat) useAnchor(); if (e.code === 'KeyC' && state.boat && !e.repeat) cutFree(); if (e.code === 'F2') { e.preventDefault(); $('#debug').click() } if (e.code === 'KeyH') document.body.classList.toggle('clean'); const n = +e.key; if (n >= 1 && n <= VIEWS.length) setView(n - 1) })
+addEventListener('keydown', e => { if (!(e.target instanceof HTMLSelectElement)) keys.add(e.code); if (e.code === 'KeyL' && state.boat && !e.repeat) hull.lit = !hull.lit; if (e.code === 'KeyK' && state.boat && !e.repeat) hull.below = !hull.below; if (e.code === 'KeyT' && state.boat && !e.repeat) tieUp(); if (e.code === 'KeyF' && state.boat && !e.repeat) panel.hoist(); if (e.code === 'KeyG' && state.boat && !e.repeat) useAnchor(); if (e.code === 'KeyC' && state.boat && !e.repeat) cutFree(); if (e.code === 'F2') { e.preventDefault(); $('#debug').click() } if (e.code === 'KeyH') document.body.classList.toggle('clean'); const n = +e.key; if (n >= 1 && n <= VIEWS.length) setView(n - 1) })
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear())
 renderer.domElement.onpointermove = e => { if (e.buttons) { const o = state.boat ? look : eye; o.yaw += e.movementX * 0.003; o.pitch = Math.min(Math.max(o.pitch + e.movementY * 0.003, -1.5), state.boat > 1 ? 0.1 : 1.5) } }
 const resize = () => { renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix() }
@@ -282,7 +283,7 @@ function place(budget: number) {
   camera.position.set(eye.x - origin.x, eye.y, eye.z - origin.z); if (state.boat === 1) camera.quaternion.copy(aboard); else camera.rotation.set(eye.pitch, eye.yaw, 0, 'YXZ'); hull.place(ship, origin.x, origin.z, eye.x, eye.z, state.boat > 0, camera.fov, renderer.domElement.height); if (wake) { wake.place(ship, eye.x, eye.z, origin.x, origin.z); wake.on.value = +(state.boat > 0 && state.wake) }
   water.position.set(camera.position.x, surface(), camera.position.z); field.place(eye.x, eye.z); if (pond && eye.y < 60) { pond.place(eye.x, eye.z, solids, fresh); fresh = false } harbour.showRopes(ship); potView.group.visible = state.water && !state.depths; if (potView.group.visible) potView.place(eye.x, eye.y, eye.z, origin.x, origin.z, surface(), bay.currents.flow(eye.x, eye.z, moment) as [number, number], camera.fov, renderer.domElement.height, pots.caught ? ship.world(-5.6, 0, 0) : null); harbour.place(eye.x, eye.z, eye.y, origin.x, origin.z, state.time, camera.fov, renderer.domElement.height, renderer.toneMappingExposure, here.wind); if (pond) pond.on.value = +(state.near && eye.y < 60 && !harbour.inside(eye.x, eye.z)); caustics.place(eye.x, eye.z, eye.yaw); sea.place(eye.yaw, state.boat === 1 && Math.abs(ship.roll) > 0.3 ? 1.5 : eye.pitch, camera.aspect, camera.fov); if (Math.abs(eye.y - skyAt) > Math.max(20, skyAt * 0.15)) light()
   stars.look(camera.fov, renderer.domElement.height, state.time); marks.place(origin.x, origin.z, state.time, renderer.toneMappingExposure); marks.group.visible = state.marks && !state.depths; wrecks.mesh.position.set(wrecks.x - origin.x, 0, wrecks.z - origin.z)
-  { const on = +(state.caps && state.water), [x, z] = heading(here.from); U.spume.value = on * 3.9 / spraySight(here.wind); U.spumeTop.value = sprayTop(here.wind); U.blown.value.set(x * here.wind * 0.8 * (state.time % 4000) - origin.x % 1e4, z * here.wind * 0.8 * (state.time % 4000) - origin.z % 1e4) }
+  { const on = +(state.caps && state.water), [x, z] = heading(here.from); U.spume.value = on * 3.9 / spraySight(weather.wind); U.spumeTop.value = sprayTop(here.wind); U.blown.value.set(x * here.wind * 0.8 * (state.time % 4000) - origin.x % 1e4, z * here.wind * 0.8 * (state.time % 4000) - origin.z % 1e4) }
   spray.update(eye.x, eye.z, field, here.wind, here.from, state.time, state.caps && state.water && !U.under.value, 2 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height); exposure(); hull.shine(renderer.toneMappingExposure); const off = eye.y - surface(), close = state.water && Math.abs(off) < 2.5, swell = close && state.waves ? waves.at(eye.x - field.drift.x, eye.z - field.drift.z, state.time) : 0
   camera.getWorldDirection(U.ahead.value); U.close.value = +(close && Math.abs(off - swell) < 0.35); U.under.value = +(state.water && off < swell)
   ready = land.update(eye.x, eye.y, eye.z, origin.x, origin.z, budget)

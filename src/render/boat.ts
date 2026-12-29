@@ -6,6 +6,7 @@ import { belly, breadth, sheer, width, BOW, STERN } from '../sim/ketch.ts'
 import { buildKetch, HELM, MAIN, MIZZEN, ROOF, RUDDER, SCREW, TUBE, TUBE_HALF, LIT } from './ketch.ts'
 import { SAILS, Sails } from './sails.ts'
 import { AnchorView } from './anchor.ts'
+import { HullWet } from './hullwet.ts'
 import { U, curved, downHere, finish, litBy, behindWater, shared, skyNow, sunHere, trueHeight } from './shared.ts'
 type N = any
 const SPAN = 21, MAP = 1024, MID = (BOW + STERN) / 2, LENGTH = BOW - STERN, PX = 128, PY = 48, LOW = -1, HIGH = 1.7
@@ -26,17 +27,10 @@ export class Boat {
   }) as N)()
   // ---- The fluorescent light in the wheelhouse.
   /** 1 while the anchor sits on its roller; 1 where fenders hang out, to port and to starboard. */ home: N = uniform(1); private hung: N = uniform(new THREE.Vector2(0, 0)); private riding: N = uniform(new THREE.Vector3()); private moored = false; anchor = new AnchorView()
-  // ---- Water on her sides. Along each side, 32 places keep how high the water has lately reached, how wet that still is, and the salt it left.
-  private soaked = new Float32Array(32 * 2 * 4); private stains = (() => { const t = new THREE.DataTexture(this.soaked, 32, 2, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t })(); private beside = new Float32Array(64).fill(NaN); private wetAt = new Float32Array(64)
-  /** Waves and wash climbing her sides. Water thrown against a steel side runs up it by about the height its speed would carry it; then it drains in runs, dries in a minute or two, and leaves a little salt. Times and reach estimated. */
-  soak(b: Vessel, surface: (x: number, z: number) => number, dt: number, rain: number) {
-    const S = this.soaked, dry = Math.exp(-dt / (rain > 0.5 ? 400 : 75)), drain = dt * 0.006
-    for (let s = 0; s < 2; s++) for (let i = 0; i < 32; i++) {
-      const x = STERN + 0.1 + (LENGTH - 0.4) * i / 31, z = (s * 2 - 1) * breadth(x), o = s * 32 + i, k = o * 4, [px, py, pz] = b.world(x, 0, z), h = (surface(px, pz) - py) / Math.max(Math.cos(b.roll), 0.5), was = this.beside[o]; this.beside[o] = h; const up = Number.isNaN(was) || dt <= 0 ? 0 : Math.min(Math.max((h - was) / dt, 0), 6); this.wetAt[o] += (up - this.wetAt[o]) * Math.min(dt / 0.08, 1)
-      const ahead = Math.max(x / BOW, 0) ** 2 * Math.max(b.u, 0), reach = Math.min(h + (this.wetAt[o] * 0.9 + ahead * 0.5) ** 2 / 19.6 * 2.2, sheer(x)); if (reach > S[k] || S[k + 1] < 0.02) { S[k] = Math.max(reach, 0.02); S[k + 1] = 1 } else { S[k] = Math.max(S[k] - drain, h); S[k + 1] = h > S[k] - 0.12 ? 1 : S[k + 1] * dry }
-      S[k + 2] = Math.max(S[k + 2] - dt * 0.0002, reach); S[k + 3] = Math.min(Math.max(S[k + 3] + dt * (reach > 0.2 ? 0.004 : 0) - dt * rain * 0.002, 0), 1)
-    } this.stains.needsUpdate = true
-  }
+  // ---- Water on her sides: the sea paints a map of where they are wet.
+  private wets = new HullWet(this.pose, this.at, this.way)
+  soak(b: Vessel, dt: number, rain: number, wind: number, time: number) { this.wets.tick(dt, b.u, rain, wind, time) }
+  /** She has been put somewhere else, and starts dry. */ dry() { this.wets.reset() }
   /** Light on a surface 1 m under the tube, and how bright the tube looks. */ private lamp: N = uniform(new THREE.Vector3()); private tube: N = uniform(new THREE.Vector3()); /** The switches: the tube, and the cabin lamps behind some port holes. */ lit = false; below = false; private warm = 0; private wasLit = false; private then = 0; /** How bright the lit cabins look. */ private cosy: N = uniform(new THREE.Vector3())
   /** How much of the light from a spot on the tube gets to p, in her own axes: freely inside the wheelhouse, out through its windows and its open back, down into the well, and nowhere else. The walls are where ketch.ts puts them. */
   private escapes = (from: N, p: N): N => {
@@ -93,11 +87,10 @@ export class Boat {
     // The masts: dull old alloy, chalky in patches and pitted, stained darker near the foot.
     const alloy = step(f.x.sub(0.68).abs(), 0.004) as N, patch = mx_noise_float(own.mul(vec3(9, 1.7, 9))) as N, pits = mx_noise_float(own.mul(vec3(55, 40, 55))).mul(smoothstep(0.02, 0.004, fine)) as N, chalk = smoothstep(-0.1, 0.55, patch.add(pits.mul(0.5))).mul(alloy) as N, stain = smoothstep(0.15, 0.6, patch.negate().add(pits.mul(0.6)).add(smoothstep(4.2, 1.7, own.y).mul(0.4))).mul(alloy) as N
     const paint1 = mix(mix(steel, vec3(0.5, 0.5, 0.48), chalk.mul(0.55)), vec3(0.15, 0.12, 0.09), stain.mul(0.6)) as N
-    // Wet from waves against her side: darker and shinier up to an uneven edge with runs below it; where it has dried, a thin dull bloom of salt.
-    const sideNow = max(hull, step(f.x.sub(0.32).abs(), 0.004)).mul(smoothstep(0.75, 0.4, n1.y.abs())) as N, ax = own.x.sub(STERN + 0.1).div(LENGTH - 0.4).mul(31).clamp(0, 30.99) as N, a0 = floor(ax) as N, row2 = step(0, own.z) as N, reading = mix(textureLoad(this.stains, ivec2(a0, row2)), textureLoad(this.stains, ivec2(a0.add(1), row2)), ax.sub(a0)) as N
-    const runs = mx_noise_float(vec3(own.x.mul(11), own.y.mul(0.7), own.z.sign().mul(3))) as N, blots = mx_noise_float(own.mul(vec3(3.1, 5, 1))) as N, ragged = reading.x.mul(0.16).clamp(0.004, 0.06) as N, edgeOf = reading.x.add(blots.add(runs.mul(0.7)).mul(ragged)) as N, full = smoothstep(edgeOf.add(0.012), edgeOf.sub(0.02), own.y) as N, thinned = smoothstep(0.25, 0.75, reading.y.add(runs.mul(0.35)).add(blots.mul(0.15))) as N
-    const wetness = full.mul(thinned).mul(sideNow).mul(U.water) as N, bloom = smoothstep(reading.z.add(0.03).add(blots.mul(0.06)), reading.z.sub(0.1), own.y).mul(reading.w).mul(blots.mul(0.4).add(runs.mul(0.5)).add(0.55).clamp(0, 1)).mul(sideNow).mul(wetness.oneMinus()) as N
-    const paint = mix(paint1.mul(wetness.mul(mix(float(0.42), float(0.17), white)).oneMinus()), vec3(0.55, 0.56, 0.54), bloom.mul(0.28)) as N
+    // Wet where the sea has painted her: glossier and a little darker, sharp-edged while fresh, and drying in patches. A trace of dull salt after.
+    const sideNow = max(hull, step(f.x.sub(0.32).abs(), 0.004)).mul(smoothstep(0.75, 0.4, n1.y.abs())) as N, reading = this.wets.read(own) as N, blots = mx_noise_float(own.mul(vec3(4.3, 5.5, 1))).mul(0.6).add(mx_noise_float(own.mul(vec3(17, 21, 1))).mul(0.4)) as N
+    const wetness = smoothstep(0.015, 0.11, reading.x.add(blots.mul(smoothstep(0.4, 0.05, reading.x)).mul(step(0.004, reading.x)).mul(0.16))).mul(sideNow).mul(U.water) as N, thick = smoothstep(0.35, 0.95, reading.x).mul(wetness) as N, bloom = reading.y.mul(blots.mul(0.5).add(0.6).clamp(0, 1)).mul(sideNow).mul(wetness.oneMinus()) as N
+    const paint = mix(paint1.mul(wetness.mul(mix(float(0.4), float(0.13), white)).add(thick.mul(0.07)).oneMinus()), vec3(0.55, 0.56, 0.54), bloom.mul(0.16)) as N
     // Old canvas covers: bleached by years of sun on top, grubby and mildewed below, paler where the folds rub, with sewn panels.
     const canvas = step(f.x.sub(0.05).abs(), 0.004) as N, blot = mx_noise_float(own.mul(vec3(4.2, 2.1, 4.2)).add(7)) as N, bleach = smoothstep(-0.7, 0.8, n1.y.add(patch.mul(0.5)).add(blot.mul(0.5))) as N, rubbed = smoothstep(0.05, 0.55, blot.add(patch.mul(0.45)).add(n1.y.mul(0.22))) as N, grime = smoothstep(0.02, 0.5, blot.negate().add(patch.mul(-0.4)).add(n1.y.mul(-0.18))) as N, sewn = smoothstep(0.012, 0.004, own.x.add(own.y.mul(0.12)).div(0.95).fract().sub(0.5).abs().mul(0.95)).mul(smoothstep(0.02, 0.006, fine)) as N
     const worn = mix(mix(mix(vec3(0.03, 0.1, 0.25), vec3(0.095, 0.2, 0.35), bleach), vec3(0.19, 0.27, 0.37), rubbed.mul(0.38)), vec3(0.06, 0.08, 0.1), grime.mul(0.28)).mul(sewn.mul(0.35).oneMinus()) as N, skin1 = mix(paint, worn, canvas) as N
@@ -154,7 +147,7 @@ export class Boat {
   private meets = (p: N, dir: N, i: number): N => { const [a, e1, e2, n] = this.tri.slice(i * 4, i * 4 + 4), o = p.sub(this.at).sub(a) as N, det = dot(dir, n).negate() as N, d = select(det.abs().lessThan(1e-3), float(1e-3), det) as N, w = cross(o, dir) as N, u = dot(e2, w).div(d) as N, v = dot(e1, w).negate().div(d) as N, t = dot(o, n).div(d) as N; return step(0, u).mul(step(0, v)).mul(step(u.add(v), 1)).mul(step(0, t)) as N }
   /** Draws her shadow map. */
   cast(r: THREE.WebGPURenderer) {
-    const s = U.sun.value as THREE.Vector3, a = this.right.value as THREE.Vector3; if (!this.group.visible || s.y < 0.01) { this.casts.value = 0; return } this.casts.value = 1; a.set(-s.z, 0, s.x); if (a.lengthSq() < 1e-6) a.set(1, 0, 0); a.normalize(); (this.up.value as THREE.Vector3).crossVectors(s, a)
+    if (this.group.visible) this.wets.paint(r); const s = U.sun.value as THREE.Vector3, a = this.right.value as THREE.Vector3; if (!this.group.visible || s.y < 0.01) { this.casts.value = 0; return } this.casts.value = 1; a.set(-s.z, 0, s.x); if (a.lengthSq() < 1e-6) a.set(1, 0, 0); a.normalize(); (this.up.value as THREE.Vector3).crossVectors(s, a)
     const was = r.getRenderTarget(), c = new THREE.Color(), alpha = r.getClearAlpha(); r.getClearColor(c as N); r.setRenderTarget(this.map); r.setClearColor(new THREE.Color().setRGB(-100, 0, 0), 1); r.render(this.caster, this.lens); r.setRenderTarget(was); r.setClearColor(c, alpha)
   }
   /** Where a line from p (metres from the eye, height above the tide's zero) along dir meets an upright oval wall: distance and height there, or a distance below 0. */

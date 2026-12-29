@@ -4,7 +4,9 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync,
 import { join, resolve } from 'node:path'
 import { packager } from '@electron/packager'
 if (!existsSync('dist/index.html')) throw new Error('Run `npm run build` first.')
-const out = resolve('release'), from = join(out, 'source'), zip = join(out, 'moreton-bay-windows.zip'), own = JSON.parse(readFileSync('package.json', 'utf8'))
+// Windows will not replace a program that is running, so while the last build is open the new one goes beside it.
+let out = resolve('release'); try { rmSync(join(out, 'Moreton Bay-win32-x64'), { recursive: true, force: true }) } catch { out = join(out, 'new'); console.log('The last build is open, so this one goes into release/new.') }
+const from = join(out, 'source'), zip = join(out, 'moreton-bay-windows.zip'), own = JSON.parse(readFileSync('package.json', 'utf8'))
 for (const old of [from, zip, join(out, 'Moreton Bay-win32-x64')]) rmSync(old, { recursive: true, force: true }); mkdirSync(from, { recursive: true })
 cpSync('dist', join(from, 'bay'), { recursive: true }); copyFileSync('electron/main.cjs', join(from, 'main.cjs'))
 writeFileSync(join(from, 'package.json'), JSON.stringify({ name: own.name, productName: 'Moreton Bay', version: own.version, main: 'main.cjs' }))

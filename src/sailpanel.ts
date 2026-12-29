@@ -6,15 +6,17 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', to?: HTMLE
 /** What a sail is doing, from the angle it makes to the wind: too small and it shakes, too large and the flow lets go of it. Let right out with the wind behind, it can only be pushed. */
 export const doing = (up: number, bite: number, sheet: number): keyof typeof COLOUR => up < 0.03 ? 'down' : bite < 0.14 ? 'shaking' : bite < 0.6 ? 'pulling' : sheet > 0.98 ? 'pushed' : 'stalled'
 export class SailPanel {
-  private box = el('div'); private speed: HTMLInputElement; private from: HTMLInputElement; private speedText: HTMLElement; private fromText: HTMLElement; private weather: HTMLButtonElement; private sails: HTMLSelectElement
+  private box = el('div'); private speed: HTMLInputElement; private from: HTMLInputElement; private speedText: HTMLElement; private fromText: HTMLElement; private weather: HTMLButtonElement; private sails: HTMLButtonElement; private haul: HTMLButtonElement; private out: HTMLButtonElement
   private trims: HTMLInputElement; private reefs: HTMLInputElement; private lamp: HTMLInputElement; private cabin: HTMLInputElement; private ropes: HTMLInputElement[] = []; private ups: HTMLInputElement[] = []; private words: HTMLElement[] = []; private lines: SVGLineElement[] = []; private arrow: SVGGElement; private now: HTMLElement; private up: HTMLButtonElement; private was = 0
   private ship: Vessel; private link: Links; private moor: HTMLButtonElement
   constructor(ship: Vessel, link: Links) {
     this.ship = ship; this.link = link; this.box.id = 'sailing'; const fold = el('button', 'Sailing', el('h1', '', this.box)); fold.type = 'button'; const b = el('div', '', this.box); b.className = 'body'; fold.setAttribute('aria-expanded', 'true'); fold.onclick = () => { fold.setAttribute('aria-expanded', `${!this.box.classList.toggle('folded')}`); fold.blur() }
+    // The sails come first: up or down, and their ropes all together. Each rope button moves them a tenth of the way.
+    const l = el('div', '', b); l.className = 'pair'; this.sails = el('button', 'Set the sails', l); this.sails.type = 'button'; this.sails.onclick = () => { this.hoist(); this.sails.blur() }
+    const h = el('div', '', b); h.className = 'pair'; this.haul = el('button', 'Haul in  (Q)', h); this.out = el('button', 'Let out  (E)', h); for (const [k, by] of [[this.haul, -0.1], [this.out, 0.1]] as [HTMLButtonElement, number][]) { k.type = 'button'; k.onclick = () => { this.ease(by); k.blur() } }
     const slide = (name: string, max: number, by: number, on: () => void): [HTMLInputElement, HTMLElement] => { const l = el('label', '', b); el('span', name, l); const t = el('b', '', l), i = this.range(max, by, on); i.setAttribute('aria-label', name); l.append(i); return [i, t] }, blow = () => link.setWind({ wind: +this.speed.value / KN, from: +this.from.value });
     [this.speed, this.speedText] = slide('Wind', 80, 1, blow); [this.from, this.fromText] = slide('Blows from', 355, 5, blow)
     const back = el('label', '', b); el('span', '', back); this.weather = el('button', "Use the weather's wind", back); this.weather.onclick = () => { link.setWind(null); this.weather.blur() }
-    const l = el('label', '', b); el('span', 'Sails', l); this.sails = el('select', '', l); for (const o of ['Furled', 'Set']) this.sails.add(new Option(o)); this.sails.onchange = () => { link.setSails(this.sails.selectedIndex); this.sails.blur() }
     const m = el('label', '', b); el('span', 'Mooring lines', m); this.moor = el('button', 'Tie up', m); this.moor.type = 'button'; this.moor.onclick = () => { link.tie(); this.moor.blur() }
     const n = el('label', '', b); el('span', 'Anchor', n); this.hook = el('button', 'Let go', n); this.hook.type = 'button'; this.hook.onclick = () => { link.anchor(); this.hook.blur() }
     ;[this.chain, this.chainText] = slide('Chain out', ship.def.tackle?.long ?? 80, 1, () => { ship.anchor.want = +this.chain.value }); this.holds = el('div', '', b); this.holds.className = 'now'
@@ -32,18 +34,20 @@ export class SailPanel {
     svg('circle', { r: 70, fill: 'none', stroke: '#ffffff30' }, s); svg('path', { d: 'M0 -36C8 -24 12 -12 12 2C12 18 9 30 5 40L-5 40C-9 30 -12 18 -12 2C-12 -12 -8 -24 0 -36Z', fill: '#ffffff22', stroke: '#ffffffaa' }, s)
     for (let i = 0; i < 4; i++) this.lines.push(svg('line', { 'stroke-width': 3, 'stroke-linecap': 'round' }, s) as SVGLineElement)
     this.arrow = svg('g', {}, s) as SVGGElement; svg('path', { d: 'M0 -72V-50M-5 -57L0 -49L5 -57', fill: 'none', stroke: '#8fd0ff', 'stroke-width': 3, 'stroke-linecap': 'round' }, this.arrow)
-    this.now = el('div', '', b); this.now.className = 'now'; const keys = el('div', 'A D steer   Q haul in   E let out\nW S engine   X neutral   L K lights\nT ties up or casts off   G anchor\nC cuts a fouled line   H hides the menus', b); keys.className = 'now head'; document.body.append(this.box)
+    this.now = el('div', '', b); this.now.className = 'now'; const keys = el('div', 'A D steer   F sails up or down\nQ haul in   E let out\nW S engine   X neutral   L K lights\nT ties up or casts off   G anchor\nC cuts a fouled line   H hides the menus', b); keys.className = 'now head'; document.body.append(this.box)
   }
   private hook: HTMLButtonElement; private chain: HTMLInputElement; private chainText: HTMLElement; private holds: HTMLElement; private knife: HTMLButtonElement
   /** What the anchor is doing, in words. */
   private anchored() { const a = this.ship.anchor; return a.out <= 0 ? '' : a.want < a.out - 0.05 ? `Coming up, ${a.out.toFixed(0)} m still out${a.hang.pull + a.hang.top > 9000 ? ': too hard a pull, motor up to it' : ''}` : !a.down ? 'Going down' : `${a.drag > 0.02 ? 'DRAGGING' : a.set > 0.5 ? 'Dug in' : 'On the bottom, not dug in yet'}, pulling ${Math.round(a.hang.pull / 9.81)} of about ${Math.round(a.hold / 9.81)} kg` }
   private range(max: number, by: number, on: () => void) { const i = el('input'); i.type = 'range'; i.min = '0'; i.max = `${max}`; i.step = `${by}`; i.oninput = on; i.onchange = () => i.blur(); return i }
+  /** Sets the sails, or furls them. */
+  hoist() { this.link.setSails(this.link.set() > 0 ? 0 : 1) }
   /** Hauls in or lets out every rope at once. */
   ease(by: number) { if (!by || !this.link.set()) return; this.ship.crewTrims = false; this.ship.sheet = this.ship.sheet.map(v => Math.min(Math.max(v + by, 0), 1)) }
   update(ms: number, aboard: boolean) {
     this.box.classList.toggle('on', aboard); if (!aboard || ms - this.was < 100) return; this.was = ms; const moor = this.link.tied() ? 'Cast off' : 'Tie up'; if (this.moor.textContent !== moor) this.moor.textContent = moor
     const b = this.ship, w = this.link.wind(), put = (i: HTMLInputElement, v: number) => { if (document.activeElement !== i) i.value = `${v}` }, set = this.link.set() > 0, deg = (Math.round(w.from) + 360) % 360
-    put(this.speed, w.wind * KN); put(this.from, deg); this.speedText.textContent = `${Math.round(w.wind * KN)} kn`; this.fromText.textContent = `${POINTS[Math.round(deg / 45) % 8]} ${deg}°`; this.weather.disabled = !this.link.own(); this.sails.selectedIndex = +set; this.trims.checked = b.crewTrims; this.reefs.checked = b.crewReefs; this.lamp.checked = this.link.lamp(); this.cabin.checked = this.link.cabin()
+    put(this.speed, w.wind * KN); put(this.from, deg); this.speedText.textContent = `${Math.round(w.wind * KN)} kn`; this.fromText.textContent = `${POINTS[Math.round(deg / 45) % 8]} ${deg}°`; this.weather.disabled = !this.link.own(); { const w = set ? 'Furl the sails  (F)' : 'Set the sails  (F)'; if (this.sails.textContent !== w) this.sails.textContent = w } this.haul.disabled = this.out.disabled = !set; this.trims.checked = b.crewTrims; this.reefs.checked = b.crewReefs; this.lamp.checked = this.link.lamp(); this.cabin.checked = this.link.cabin()
     const a = b.anchor, word0 = a.want > 0 ? 'Raise' : a.out > 0 ? 'Let go again' : 'Let go'; if (this.hook.textContent !== word0) this.hook.textContent = word0; put(this.chain, a.want); this.chainText.textContent = `${a.out.toFixed(0)} m`; this.holds.textContent = this.anchored(); this.holds.style.display = a.out > 0 ? '' : 'none'; this.knife.style.display = b.fouled ? '' : 'none'; const cut = this.link.cutting(); this.knife.textContent = cut > 0 ? `Cutting, ${Math.ceil(cut)} s` : 'Cut the line off the propeller'; this.knife.disabled = cut > 0
     this.up.style.display = Math.abs(b.roll) > 1.9 ? '' : 'none'
     for (let i = 0; i < 4; i++) {

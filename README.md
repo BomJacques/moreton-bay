@@ -20,6 +20,7 @@ It is built for 1080p on an RTX 2070 SUPER. It needs the internet only for the l
 |---|---|
 | W S, X | engine ahead and astern, neutral |
 | A D | rudder |
+| F | sails up or down |
 | Q E | haul in, let out the sails |
 | T | tie up alongside, cast off |
 | G | let go or raise the anchor |

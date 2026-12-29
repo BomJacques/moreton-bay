@@ -17,8 +17,12 @@ export class Live {
   private w: Rows & { time: string[] }; private s: (Rows & { time: string[] }) | null; private days = new Map<string, Day>()
   /** When it was fetched. */ at = Date.now()
   constructor(w: Rows & { time: string[] }, s: (Rows & { time: string[] }) | null) { this.w = w; this.s = s }
-  static async load(): Promise<Live> {
-    const ask = async (host: string, [lat, lon]: number[], hourly: string) => { const r = await fetch(`https://${host}?latitude=${lat}&longitude=${lon}&hourly=${hourly}&wind_speed_unit=ms&past_days=1&forecast_days=7&timezone=Australia%2FBrisbane`, { signal: AbortSignal.timeout(8000), referrerPolicy: 'no-referrer' }); if (!r.ok) throw new Error(`weather service answered ${r.status}`); return (await r.json()).hourly }
+  /** Asks up to three times: one lost answer is common, and while the program starts up it can be too busy to take the first in time. */
+  static async load(tries = 3): Promise<Live> {
+    for (let k = 1; ; k++) try { return await Live.once() } catch (e) { if (k >= tries) throw e; await new Promise(r => setTimeout(r, 1500 * k)) }
+  }
+  private static async once(): Promise<Live> {
+    const ask = async (host: string, [lat, lon]: number[], hourly: string) => { const r = await fetch(`https://${host}?latitude=${lat}&longitude=${lon}&hourly=${hourly}&wind_speed_unit=ms&past_days=1&forecast_days=7&timezone=Australia%2FBrisbane`, { signal: AbortSignal.timeout(20000), referrerPolicy: 'no-referrer' }); if (!r.ok) throw new Error(`weather service answered ${r.status}`); return (await r.json()).hourly }
     const [w, s] = await Promise.all([ask('api.open-meteo.com/v1/forecast', PLACE, 'temperature_2m,dew_point_2m,precipitation,weather_code,cloud_cover_low,cloud_cover_mid,cloud_cover_high,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m'), ask('marine-api.open-meteo.com/v1/marine', OFFSHORE, 'swell_wave_height,swell_wave_period,swell_wave_direction').catch(() => null)])
     if (!Array.isArray(w?.time) || w.time.length < 25) throw new Error('no weather in the answer'); return new Live(w, s)
   }

@@ -48,6 +48,7 @@ export class Vessel {
   /** Worked out each step for the water: speed added by the propeller, force on the ground, how her waterline sits against the water (metres; per metre forward; per metre to starboard), water under the keel. */
   /** Sails: 1 set, 0 furled. How far each has swung out, radians, positive to port. The side the wind comes over: 1 starboard, -1 port. */ hoist = 0; swing: number[] = []; tack = 1; /** Share of the sails left up: the crew shortens them above about 20 knots of felt wind. */ reef = 0
   /** Who trims and who shortens sail: the crew, or the hands on the ropes. sheet: how far each sail's rope lets it out, 0 hauled in to 1. want: how much of each sail is asked for, 0 to 1. The crew writes both, so taking over starts from where they are. up: how much is up now. bite: angle each sail makes to the wind, radians. */
+  /** The side the headsails are held out against the wind, to push her bow round; 0 when they are not. */ aback = 0
   crewTrims = true; crewReefs = true; sheet: number[] = []; want: number[] = []; up: number[] = []; bite: number[] = []
   /** The wind she feels: m/s, and radians off the bow, positive over the starboard side. */ air = 0; airFrom = 0
   /** Pull of the sails, newtons, forward and to starboard. */ drive = 0; press = 0
@@ -79,7 +80,7 @@ export class Vessel {
   /** Half breadth at the waterline in metres, and depth of the hull's body, for the shape drawn in the water. */
   get bodyDepth() { return Math.max(...this.cols.map(c => c.deep)) * (this.def.shown ?? this.def.mass) / this.def.mass }
   /** Sets her down at rest in the water, so moving with the tide. */
-  put(x: number, z: number, heading: number, level = 0, [fx, fz] = [0, 0]) { const c = Math.cos(heading), s = Math.sin(heading); this.ropes = []; this.fouled = false; Object.assign(this.anchor, { out: 0, want: 0, down: false, set: 0, hold: 0, drag: 0 }); this.swell = this.before = null; this.heave.fill(0); this.rising.fill(0); Object.assign(this, { x, z, y: level, heading, roll: 0, pitch: 0, u: fx * c + fz * s, vy: 0, v: fz * c - fx * s, p: 0, q: 0, r: 0, turns: 0, rudder: 0, throttle: 0, helm: 0, jet: 0, thrust: 0, aground: 0, scrape: 0, reef: 0, drive: 0, press: 0, plunge: 0, struck: 0, bowWas: 0 }) }
+  put(x: number, z: number, heading: number, level = 0, [fx, fz] = [0, 0]) { const c = Math.cos(heading), s = Math.sin(heading); this.ropes = []; this.fouled = false; this.aback = 0; Object.assign(this.anchor, { out: 0, want: 0, down: false, set: 0, hold: 0, drag: 0 }); this.swell = this.before = null; this.heave.fill(0); this.rising.fill(0); Object.assign(this, { x, z, y: level, heading, roll: 0, pitch: 0, u: fx * c + fz * s, vy: 0, v: fz * c - fx * s, p: 0, q: 0, r: 0, turns: 0, rudder: 0, throttle: 0, helm: 0, jet: 0, thrust: 0, aground: 0, scrape: 0, reef: 0, drive: 0, press: 0, plunge: 0, struck: 0, bowWas: 0 }) }
   /** World place of a point given in body axes. */
   world(bx: number, by: number, bz: number): [number, number, number] {
     const cr = Math.cos(this.roll), sr = Math.sin(this.roll), cp = Math.cos(this.pitch), sp = Math.sin(this.pitch), ch = Math.cos(this.heading), sh = Math.sin(this.heading)
@@ -148,10 +149,12 @@ export class Vessel {
       if (Math.abs(wz) > 0.12 * ws + 0.05) this.tack = -Math.sign(wz)
       const first = !this.reef, safe = clamp((10.5 / ws) ** 2, 0.12, 1); this.reef += (safe - this.reef) * (first ? 1 : h / 10)
       const from = Math.atan2(Math.abs(wz), -wx), upright = Math.max(cosRoll, 0), over = clamp((Math.abs(this.roll) - 0.36) / 0.2, 0, 1)
+      // From a standstill the after sails would only swing her up into the wind, where she stops. So until she has way on, the crew lets main and mizzen flap and leaves the headsails to pull. Caught head to wind, they hold the headsails out on the wrong side, which pushes her bow round.
+      const slow = this.crewTrims ? 1 - clamp((this.u - 0.5) / 0.8, 0, 1) : 0; if (!this.crewTrims || from > 0.95 || this.u > 1.1) this.aback = 0; else if (!this.aback && from < 0.6 && this.u < 0.35) this.aback = this.tack
       d.sails.forEach((s, i) => {
-        if (this.crewReefs) this.want[i] = i === 2 ? 1 - 0.6 * (1 - this.reef) : this.reef; if (this.crewTrims) this.sheet[i] = clamp((from - 0.34 * (1 - over) - s.least) / (s.most - s.least), 0, 1)
+        if (this.crewReefs) this.want[i] = i === 2 ? 1 - 0.6 * (1 - this.reef) : this.reef; if (this.crewTrims) this.sheet[i] = clamp((from - 0.34 * (1 - Math.max(over, i < 2 ? slow : 0)) - s.least) / (s.most - s.least), 0, 1)
         this.up[i] += first ? this.want[i] - this.up[i] : clamp(this.want[i] - this.up[i], -h * 0.12, h * 0.12)
-        const c = this.cloth[i], left = this.up[i], high = i < 2 ? s.foot[1] + (c.y - s.foot[1]) * left : c.y, out = this.tack * Math.min(s.least + (s.most - s.least) * this.sheet[i], from); this.swing[i] += clamp((out - this.swing[i]) * h * 0.9, -h * 0.9, h * 0.9)
+        const c = this.cloth[i], left = this.up[i], high = i < 2 ? s.foot[1] + (c.y - s.foot[1]) * left : c.y, out = this.tack * Math.min(s.least + (s.most - s.least) * this.sheet[i], from) * (this.aback && i > 1 ? 0 : 1) - (this.aback && i > 1 ? this.aback * 0.6 : 0); this.swing[i] += clamp((out - this.swing[i]) * h * 0.9, -h * 0.9, h * 0.9)
         // Rolling swings the sail through the air, and the air holds it back: sails steady a boat.
         const wz1 = wz - this.p * high, ws1 = Math.max(Math.hypot(wx, wz1), 0.1), from1 = Math.atan2(Math.abs(wz1), -wx), gust = ws1 * (high / 10) ** 0.11, at = -Math.sign(wz1 || 1) * this.swing[i], angle = this.bite[i] = clamp(from1 - at, 0, Math.PI), cut = Math.min(angle, Math.PI - angle), hid = i > 1 ? 1 - 0.65 * clamp((from - 2.1) / 0.8, 0, 1) : 1        // running before the wind the headsails hide behind the mainsail
         const cl = angle < Math.PI / 2 ? curve(LIFT, cut) * s.share * hid : 0, q = 0.5 * AIR * gust * gust * c.area * left * this.hoist * upright * upright, cd = (curve(DRAG, cut) * s.share + cl * cl / (Math.PI * 3.6)) * hid, ex = wx / ws1, ez = wz1 / ws1

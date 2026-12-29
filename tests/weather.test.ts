@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DAYS, WEATHERS, weatherAt, local, felt, carried, cloudTile, stormAt, shapeAt, hourOf } from '../src/sim/weather.ts'
+import { DAYS, WEATHERS, weatherAt, local, felt, carried, cloudTile, stormAt, shapeAt, hourOf, outlook, weatherOver } from '../src/sim/weather.ts'
 const [fine, change, storms] = DAYS, turn = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180)
 test('hours are Queensland time', () => assert.equal(hourOf(Date.parse('2026-12-28T15:30+10:00')), 15.5))
 test('days run smoothly, never jump, and end where they began', () => {
@@ -34,3 +34,13 @@ test('no two storms are built alike, towers rise before their ice spreads, and a
   for (const s of list) for (let h = 0; h <= 24; h += 0.1) { const f = shapeAt(s, h); if (f.anvil.thick > 0.3) assert.ok(f.towers[0].top > s.top * 0.6, `ice before height at ${h}`); for (const t of f.towers) assert.ok(t.top <= s.top && Number.isFinite(t.x + t.z + t.radius)) }
   assert.ok(at(23.5).every(f => f.anvil.thick < 0.01 && f.towers.every(t => t.radius === 0)))
 })
+test('a change crosses the bay: it reaches the south first and the north about an hour later, behind a line of cloud', () => {
+  const when = (x: number, z: number) => { for (let h = 13; h < 19; h += 0.01) if (weatherOver(change, h, x, z).wind > 10) return h; return 99 }, south = when(0, 20000), north = when(0, -20000); console.log(`change arrives ${south.toFixed(2)} h in the south, ${north.toFixed(2)} h in the north`); assert.ok(north - south > 0.7 && north - south < 1)
+  const s = change.storms[0], k = stormAt(s, when(0, 0)); assert.ok(Math.abs(k.z) < 9000, `line of cloud is at ${k.z}`)
+})
+test('the warning comes before the wind and the rain, and says what then arrives', () => {
+  for (const [d, h0] of [[change, 13.4], [storms, 14]] as [typeof change, number][]) { const at = (h: number) => local(weatherOver(d, h, 0, 0), d.storms, h, 0, 0); let first: { h: number; text: string; minutes: number } | null = null
+    for (let h = h0; h < 18 && !first; h += 0.05) { const w = outlook(at, h); if (w) first = { h, ...w } } assert.ok(first && first.minutes > 60, `${d.name} ${first?.text}`); console.log(d.name, first!.h.toFixed(2), first!.text); const then = Array.from({ length: 14 }, (_, k) => at(first!.h + (first!.minutes + k * 5) / 60)); assert.ok(Math.max(...then.map(w => w.wind)) > 10) }
+  assert.equal(outlook(h => local(weatherAt(fine, h), [], h, 0, 0), 21), null)
+})
+test('a cyclone comes closer all day: wind and swell build to storm force', () => { const c = DAYS[3], a = weatherAt(c, 1), b = weatherAt(c, 23); assert.ok(b.wind > 24.5 && a.wind < 10 && b.swell.height > a.swell.height + 1.8 && b.cloud.cover > 0.9) })

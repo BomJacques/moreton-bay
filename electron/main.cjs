@@ -31,7 +31,8 @@ function open() {
   }
 }
 
-if (!app.requestSingleInstanceLock()) app.quit()
+if (shot) app.setPath('userData', path.join(app.getPath('temp'), 'moreton-bay-check'))        // a check may run while the program is open
+if (!shot && !app.requestSingleInstanceLock()) app.quit()
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus() } })
   app.on('window-all-closed', () => app.quit())

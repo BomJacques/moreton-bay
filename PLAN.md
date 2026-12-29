@@ -103,6 +103,8 @@ Container ships keeping to the real shipping channels, other sailing boats, and 
 
 **(i) Traffic:** boats leaving and entering Scarborough harbour, sailing and fishing on the bay; container ships in the channel; aircraft lights coming in to Brisbane Airport from the north at night.
 
+**(j) was built on 29 December 2026:** see `docs/weather-systems.md`. Left over: the shore break in a blow.
+
 **(j) Weather systems:** fronts, sea breeze and storm lines that build, cross and leave over hours; a warning before they arrive; sea and visibility that lag behind the wind; the approaching cyclone and the shore break in a blow, left over from (f).
 
 **(k) Birds and fish:** cormorants that fly high, sit low and dive; swallows skimming the water; pelicans; terns over baitfish; fish that jump at random at night, with rings and a glint of moonlight.
