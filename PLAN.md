@@ -1,6 +1,6 @@
 # Moreton Bay crossing: plan
 
-Status: **approved 28 December 2026.** Milestones (a), (b), (c), (c2), (d) and (d2) done, night (`docs/night.md`) and (e) (`docs/milestone-e.md`) done; results in `docs/`. The real ketch was brought forward at the user's request ("start the boat model before you start redcliffe"). Her sails drive her since 28 December 2026 (see `BOAT.md`); before that they were for looks only. The first part of (f), foam and spray, is done (`docs/milestone-f.md`); the shore break in a blow and an approaching cyclone are not. Next: (e2). Sources are in `DATA.md`, the boat in `BOAT.md`.
+Status: **approved 28 December 2026.** Milestones (a), (b), (c), (c2), (d) and (d2) done, night (`docs/night.md`) and (e) (`docs/milestone-e.md`) done; results in `docs/`. The real ketch was brought forward at the user's request ("start the boat model before you start redcliffe"). Her sails drive her since 28 December 2026 (see `BOAT.md`); before that they were for looks only. The first part of (f), foam and spray, is done (`docs/milestone-f.md`); the shore break in a blow and an approaching cyclone are not. (e2) and (g2) were done on 30 December 2026 (`docs/redcliffe.md`). Sources are in `DATA.md`, the boat in `BOAT.md`.
 
 ## What the data says
 - **The bay is chop, not swell.** Beside the route off Redcliffe the median wave is 0.33 m at 2.9 s. Swell inside is nearly always under 0.2 m.
@@ -83,6 +83,8 @@ A later pass, not part of (c2): more shapes for each kind, better bark and leave
 ### Shipping markers, in (d) (asked for by the user, 28 December 2026)
 All beacons, buoys, channel, cardinal and isolated danger marks in our area, each at its official position with its right shape, colour, top mark and light (colour and rhythm, for later evening light). Shapes follow the IALA region A rules Australia uses: red to port, green to starboard when coming in. Buoys float and lean with waves and current; piles disturb the water like rocks do. Positions from an official list only: none invented. Not for navigation.
 
+**(e2) and (g2) done, 30 December 2026:** see `docs/redcliffe.md`.
+
 ### The real Redcliffe, milestone (g2), after the water stages (asked for by the user, 28 December 2026)
 The city as it is, not bare sand: real building outlines and heights, streets, parks, the foreshore, the jetty, sea walls, Settlement Cove and the marina at Scarborough. From open map data at true positions; building heights measured where a source has them, otherwise estimated and labelled. The brief had "detailed towns" out of scope; the user has now asked for this one. Sources to check first: OpenStreetMap (ODbL: credit, and share changes to the data), Queensland open data, council open data.
 Sea walls and the jetty also matter to the water: waves reflect off walls and pass through piles.
@@ -113,7 +115,7 @@ Container ships keeping to the real shipping channels, other sailing boats, and 
 
 **(k) Birds and fish:** cormorants that fly high, sit low and dive; swallows skimming the water; pelicans; terns over baitfish; fish that jump at random at night, with rings and a glint of moonlight.
 
-**For (g), measured 29 December 2026:** aboard, the picture takes 23 to 25 ms (40 to 44 frames a second); with nobody aboard, 16. See `docs/fishing.md`.
+**Speed, from (g), done on 29 December 2026:** aboard, 13.5 to 16.7 ms a picture where it was 23 to 25. See `docs/speed.md`.
 
 **(l) was built on 29 December 2026:** see `docs/fishing.md`. Left over: the marine park's no-fishing zones (their boundaries could not be read), crab pots of your own, weed and rock snags.
 

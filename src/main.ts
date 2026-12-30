@@ -2,7 +2,7 @@ import { Live } from './live.ts'
 import { Speedo } from './speedo.ts'
 import { SailPanel } from './sailpanel.ts'
 import * as THREE from 'three/webgpu'
-import { positionWorldDirection, cameraPosition, select, step } from 'three/tsl'
+import { positionWorldDirection, cameraPosition, step } from 'three/tsl'
 import { Terrain } from './sim/terrain.ts'
 import { toWorld, toLonLat } from './sim/geo.ts'
 import { sunDirection } from './sim/sun.ts'
@@ -35,6 +35,8 @@ import { pass, renderOutput } from 'three/tsl'
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js'
 import { Mirror } from './render/mirror.ts'
 import { Harbour, type Plan } from './render/harbour.ts'
+import { Town, type TownPlan } from './sim/town.ts'
+import { TownView } from './render/town.ts'
 import { makeWrecks } from './render/wrecks.ts'
 import { Pots } from './sim/pots.ts'
 import { PotView } from './render/pots.ts'
@@ -42,10 +44,11 @@ import { Traffic } from './sim/traffic.ts'
 import { Trains, TrafficView } from './render/traffic.ts'
 import { Life, type Scene as Around3 } from './sim/life.ts'
 import { LifeView, Rings, type Shown } from './render/life.ts'
+import { HIDE } from './render/hide.ts'
 import { Fishing, type Place } from './sim/fishing.ts'
 import { Tackle } from './render/tackle.ts'
 import { FishPanel } from './fishpanel.ts'
-import { U, seeTowns, setSky, glare, skyAndSun, openWater, wetEye, shared, setClear, setStirred, setHaze, spumeOver } from './render/shared.ts'
+import { U, seeTowns, setSky, glare, skyAndSun, openWater, ifWet, shared, setClear, setStirred, setHaze, spumeOver } from './render/shared.ts'
 import { spraySight, sprayTop } from './sim/whitecaps.ts'
 import { VIEWS } from './views.ts'
 import { startUpdates } from './update.ts'
@@ -59,7 +62,7 @@ addEventListener('error', e => loading.fail(`Something went wrong while loading:
 await loading.part(CHARTS)
 // The water reads more textures than the smallest promise every graphics card makes (16), so ask for what this one has.
 const card: any = q.has('webgl') ? null : await (navigator as any).gpu?.requestAdapter({ powerPreference: 'high-performance' }), requiredLimits: Record<string, number> = card ? { maxSampledTexturesPerShaderStage: Math.min(card.limits.maxSampledTexturesPerShaderStage, 48), maxSamplersPerShaderStage: card.limits.maxSamplersPerShaderStage } : {}
-const renderer = new THREE.WebGPURenderer({ requiredLimits, antialias: true, alpha: false, reversedDepthBuffer: true, forceWebGL: q.has('webgl'), powerPreference: 'high-performance' })
+shared.few = !card; const renderer = new THREE.WebGPURenderer({ requiredLimits, antialias: true, alpha: false, reversedDepthBuffer: true, forceWebGL: q.has('webgl'), powerPreference: 'high-performance' })
 renderer.toneMapping = q.has('neutral') ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping; 
 document.body.prepend(renderer.domElement)
 await renderer.init()
@@ -69,33 +72,35 @@ for (const t of [habitat, silt]) { t.flipY = false; t.colorSpace = THREE.NoColor
 habitat.anisotropy = 8; shared.silt = silt
 colour.flipY = false; colour.colorSpace = THREE.NoColorSpace; colour.anisotropy = 8; colour.generateMipmaps = true; colour.minFilter = THREE.LinearMipmapLinearFilter
 const raw = new Uint16Array(buf), terrain = new Terrain(raw), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.1, 500000)
+const unzip = async (f: string) => new Uint8Array(await new Response((await fetch(f)).body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+const [townPlan, townRaw, streets] = await Promise.all([fetch('/data/redcliffe.json').then(r => r.json() as Promise<TownPlan>), unzip('/data/redcliffe.dat'), new THREE.TextureLoader().loadAsync('/data/redcliffe-ground.jpg')]), town = new Town(townRaw, townPlan.box)
+streets.flipY = false; streets.colorSpace = THREE.SRGBColorSpace; streets.minFilter = streets.magFilter = THREE.NearestFilter; streets.generateMipmaps = true; terrain.town = { box: town.box, heights: town.heights }
 const [plan, ground, paving] = await Promise.all([fetch('/data/harbour.json').then(r => r.json() as Promise<Plan>), fetch('/data/harbour.bin').then(r => r.arrayBuffer()), new THREE.TextureLoader().loadAsync('/data/harbour-ground.jpg')])
 paving.flipY = false; paving.colorSpace = THREE.SRGBColorSpace; paving.minFilter = paving.magFilter = THREE.NearestFilter; paving.generateMipmaps = true; terrain.patch = { box: plan.box, heights: new Uint16Array(ground) }; Harbour.ground = (x, z) => terrain.survey(x, z); const harbour = new Harbour(plan)
-await loading.part(SKY); const clouds = new Clouds(renderer, await shapes), rain = new Rain(), waves = new Waves(renderer), field = Object.assign(new Field(waves, raw), { trains: new Trains(), rings: new Rings() }), wake = shared.wake = field.wake = waves.gpu && q.get('wake') !== '0' ? new Wake(renderer, field.land) : undefined, pond = waves.gpu && q.get('close') !== '0' ? field.close = new Close(renderer, field, field.land) : null, caustics = new Caustics(renderer, field)
+await loading.part(SKY); const clouds = new Clouds(renderer, await shapes), waves = new Waves(renderer), field = Object.assign(new Field(waves, raw), { trains: new Trains(), rings: new Rings() }), wake = shared.wake = field.wake = waves.gpu && q.get('wake') !== '0' ? new Wake(renderer, field.land) : undefined, pond = waves.gpu && q.get('close') !== '0' ? field.close = new Close(renderer, field, field.land, terrain.town) : null, caustics = new Caustics(renderer, field)
 shared.level = (p: any): any => field.height(p, 0.2, 3).add(U.tide)
 shared.line = (near: any): any => step(cameraPosition.y.add(near.y), field.height(near.xz, 0.02, 3).add(U.tide))
-scene.backgroundNode = select((wetEye(positionWorldDirection) as any).greaterThan(0.5), openWater(positionWorldDirection), spumeOver(skyAndSun(positionWorldDirection), positionWorldDirection)) as any
+scene.backgroundNode = ifWet(positionWorldDirection, spumeOver(skyAndSun(positionWorldDirection), positionWorldDirection), () => openWater(positionWorldDirection)) as any
 if (waves.gpu) shared.caustics = caustics   // the WebGL2 fallback allows 16 textures in a material, and the light patterns would go past that
-const ship = new Vessel(KETCH), hull = shared.boat = new Boat(!waves.gpu); shared.mirror = new Mirror(); wake?.take(ship)
+const ship = new Vessel(KETCH), hull = shared.boat = new Boat(!waves.gpu); const rain = new Rain(); shared.mirror = new Mirror(); wake?.take(ship)
 const caps = waves.gpu && q.get('caps') !== '0' ? field.caps = new Caps(renderer, field) : null, splash = new Splash(field), spray = new Spray(field), sea = new Water(field), water = sea.mesh
-const unzip = async (f: string) => new Uint8Array(await new Response((await fetch(f)).body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
 const bay = new Bay(raw, parts as never, new Int16Array((await unzip('/data/current.dat')).buffer as ArrayBuffer))
-const forest = new Forest(await unzip('/data/trees.dat'), terrain), trees = new Trees(renderer, forest, colour)
+const forest = new Forest(await unzip('/data/trees.dat'), terrain, town), trees = new Trees(renderer, forest, colour)
 const floor = new Floor(terrain, field, habitat)
 await loading.part(SHORE)
-const land = new TerrainView(terrain, colour, habitat, forest, paving, plan.box), wrecks = makeWrecks(terrain), marks = new Marks((await (await fetch('/data/marks.json')).json()).marks as Mark[], terrain, field)
+const land = new TerrainView(terrain, colour, habitat, forest, paving, plan.box, streets, town.box), city = new TownView(town, townPlan, terrain), wrecks = makeWrecks(terrain), marks = new Marks((await (await fetch('/data/marks.json')).json()).marks as Mark[], terrain, field)
 const pots = new Pots((x, z) => terrain.survey(x, z), (x, z) => !harbour.inside(x, z, 150) && !marks.list.some(m => Math.abs(m.x - x) < 130 && Math.abs(m.z - z) < 130), [-16500, -9500, -3500, 9500]), potView = new PotView(pots, field); scene.add(potView.group)
 const traffic = new Traffic(), others = new TrafficView(field); scene.add(others.group)
 const life = new Life(Math.floor(Math.random() * 1e6)), wild = new LifeView(field, field.rings!); scene.add(wild.group)
 /** What the birds and fish know of the place. */
 const about: Around3 = { x: 0, z: 0, depth: (x, z) => surface() - terrain.survey(x, z), day: 1, wind: 0, from: 0, rain: 0, boat: null }, boatNow = { x: 0, z: 0, speed: 0 }
 function living(dt: number) { Object.assign(about, { x: eye.x, z: eye.z, day: Math.min(Math.max((sunNow.y + 0.07) / 0.17, 0), 1), wind: here.wind, from: here.from, rain: here.rain, boat: state.boat ? Object.assign(boatNow, { x: ship.x, z: ship.z, speed: Math.hypot(ship.u, ship.v) }) : null }); life.update(dt, about) }
-field.walls.push({ x: -13400, z: -880, reach: 260, left: 0.12 }); scene.add(harbour.group, land.group, trees.group, floor.group, water, wrecks.mesh, marks.group, rain.mesh, splash.mesh, spray.group, hull.group)
+field.walls.push({ x: -13400, z: -880, reach: 260, left: 0.12 }); scene.add(harbour.group, city.group, land.group, trees.group, floor.group, water, wrecks.mesh, marks.group, rain.mesh, splash.mesh, spray.group, hull.group)
 const stars = new Stars(await (await fetch('/data/stars.dat')).arrayBuffer()); scene.add(stars.mesh)
 
 // Position in world metres, double precision. Everything drawn is relative to a nearby origin, so nothing jitters.
 const eye = { x: 0, y: 2, z: 0, yaw: 0, pitch: 0 }, origin = { x: 1e9, z: 1e9 }
-const state = { view: 0, tide: null as Plane | null, clock: 0, speed: 1, puffs: true, stir: true, near: true, wake: true, traffic: true, wild: true, boat: 0, caps: true, shade: true, marks: true, clouds: true, rain: true, water: true, curve: true, detail: true, colour: true, depths: false, waves: true, ripples: true, rough: true, bend: true, air: true, types: true, floor: true, caustics: true, glow: true, shafts: true, trees: true, plants: true, sea: 1, time: 20, run: true }
+const state = { view: 0, tide: null as Plane | null, clock: 0, speed: 1, puffs: true, stir: true, near: true, wake: true, traffic: true, city: true, wild: true, boat: 0, caps: true, shade: true, marks: true, clouds: true, rain: true, water: true, curve: true, detail: true, colour: true, depths: false, waves: true, ripples: true, rough: true, bend: true, air: true, types: true, floor: true, caustics: true, glow: true, shafts: true, trees: true, plants: true, sea: 1, time: 20, run: true }
 let settle = true, skyJump = true, hazeWas = 1
 /** The bay's real weather once it has been asked for, and whether it is the one in use. */
 let live: Live | null = null, onLive = false; const LIVE = WEATHERS.length + DAYS.length, note = document.createElement('div'); note.id = 'live'; document.querySelector('#controls')!.after(note); const ahead3 = document.createElement('div'); ahead3.id = 'coming'; note.after(ahead3); const wait = document.createElement('div'); note.after(wait)
@@ -212,7 +217,7 @@ const remember = (name: string, open?: boolean): boolean | null => { try { if (o
 const folds = (button: HTMLElement, name: string, start: boolean, show: (open: boolean) => void) => { const set = (open: boolean) => { button.setAttribute('aria-expanded', `${open}`); show(open) }; set(remember(name) ?? start); button.onclick = () => { const open = button.getAttribute('aria-expanded') !== 'true'; remember(name, open); set(open); button.blur() } }
 folds($('#fold'), 'menu', true, open => $('#panel').classList.toggle('folded', !open)); folds($('#debug'), 'debug', false, open => { $('#extra').hidden = !open })
 const pick = (label: string, opts: string[], on: (i: number) => void) => { const l = document.createElement('label'), s = document.createElement('select'); l.textContent = label; opts.forEach(o => s.add(new Option(o))); s.onchange = () => { on(s.selectedIndex); s.blur() }; l.append(s); rows.append(l); return s }
-const tick = (label: string, key: 'water' | 'curve' | 'detail' | 'colour' | 'depths' | 'waves' | 'ripples' | 'rough' | 'bend' | 'air' | 'types' | 'floor' | 'caustics' | 'glow' | 'shafts' | 'trees' | 'plants' | 'run' | 'puffs' | 'stir' | 'near' | 'wake' | 'caps' | 'shade' | 'marks' | 'clouds' | 'rain' | 'traffic' | 'wild') => { const l = document.createElement('label'), c = document.createElement('input'); c.type = 'checkbox'; l.textContent = label; c.onchange = () => { state[key] = c.checked; apply(key) }; l.append(c); switches.append(l); return c }
+const tick = (label: string, key: 'water' | 'curve' | 'detail' | 'colour' | 'depths' | 'waves' | 'ripples' | 'rough' | 'bend' | 'air' | 'types' | 'floor' | 'caustics' | 'glow' | 'shafts' | 'trees' | 'plants' | 'run' | 'puffs' | 'stir' | 'near' | 'wake' | 'caps' | 'shade' | 'marks' | 'clouds' | 'rain' | 'city' | 'traffic' | 'wild') => { const l = document.createElement('label'), c = document.createElement('input'); c.type = 'checkbox'; l.textContent = label; c.onchange = () => { state[key] = c.checked; apply(key) }; l.append(c); switches.append(l); return c }
 const planes: (Plane | null)[] = [null, 'HAT', 'MHWS', 'MSL', 'MLWS', 'LAT']
 const viewBox = pick('View', VIEWS.map(v => v.name), i => goTo(i)), tideBox = pick('Tide', ['Real, by the clock', 'Highest', 'High springs', 'Mean', 'Low springs', 'Lowest'], i => { setTide(planes[i]) }), seaBox = pick('Weather', [...[...WEATHERS, ...DAYS].map(s => s.name), 'Live: the real bay'], i => { if (i === LIVE) setSea(i); else void during('Changing the weather', () => setSea(i)) }); pick('Clock', ['Time of the view', 'Right now', 'Next high water', 'Next low water', 'Tide running in', 'Tide running out', 'Full moon, 9 pm', 'New moon, 9 pm'], i => { void during('Moving the clock', () => setClock(i)) }); pick('Clock speed', ['Real', 'A day in 24 minutes', 'A day in 2½ minutes'], i => { state.speed = [1, 60, 600][i] }); pick('Water', ['Typical', 'Between', 'Clear day'], i => setClear(i / 2)).selectedIndex = +(q.get('clear') ?? 0)
 // Time of day: drag it through day and night. The date stays.
@@ -220,7 +225,7 @@ const sun = document.createElement('label'), sunAt = document.createElement('inp
 sunAt.oninput = () => { state.clock += (+sunAt.value - hourOf(state.clock)) * 3.6e6; setLevel(); moveSun(true); jump = skyJump = true }; sunAt.onchange = () => sunAt.blur()
 const showTime = () => { const h = hourOf(state.clock), m = Math.floor(h * 60); if (document.activeElement !== sunAt) sunAt.value = `${h}`; sunText.textContent = `Time ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` }
 const boatBox = pick('Boat', ['None', 'At the wheel', 'From astern', 'From above', 'At the rod'], i => board(i))
-const boxes = { water: tick('Water', 'water'), curve: tick('Curve of the Earth', 'curve'), detail: tick('Invented sand waves', 'detail'), colour: tick('Satellite colour', 'colour'), depths: tick('Depth colours, 5 m lines', 'depths'), run: tick('Waves moving', 'run'), traffic: tick('Other vessels and aircraft', 'traffic'), wild: tick('Birds and fish', 'wild'), waves: tick('Waves', 'waves'), ripples: tick('Fine ripples', 'ripples'), puffs: tick('Wind patches', 'puffs'), stir: tick('Stirred mud', 'stir'), near: tick('Flowing water near the eye', 'near'), wake: tick('Wake and wash', 'wake'), caps: tick('White horses and spray', 'caps'), shade: tick('Shading in the foam', 'shade'), marks: tick('Shipping marks', 'marks'), clouds: tick('Clouds', 'clouds'), rain: tick('Rain', 'rain'), rough: tick('Roughness from tiny waves', 'rough'), bend: tick('Refraction', 'bend'), air: tick('Air haze', 'air'), types: tick('Measured water types', 'types'), floor: tick('Seagrass and reef', 'floor'), caustics: tick('Light patterns', 'caustics'), glow: tick('Glow through crests', 'glow'), shafts: tick('Light shafts', 'shafts'), trees: tick('Trees', 'trees'), plants: tick('Seagrass and reef shapes', 'plants') }
+const boxes = { water: tick('Water', 'water'), curve: tick('Curve of the Earth', 'curve'), detail: tick('Invented sand waves', 'detail'), colour: tick('Satellite colour', 'colour'), depths: tick('Depth colours, 5 m lines', 'depths'), run: tick('Waves moving', 'run'), city: tick('Redcliffe city', 'city'), traffic: tick('Other vessels and aircraft', 'traffic'), wild: tick('Birds and fish', 'wild'), waves: tick('Waves', 'waves'), ripples: tick('Fine ripples', 'ripples'), puffs: tick('Wind patches', 'puffs'), stir: tick('Stirred mud', 'stir'), near: tick('Flowing water near the eye', 'near'), wake: tick('Wake and wash', 'wake'), caps: tick('White horses and spray', 'caps'), shade: tick('Shading in the foam', 'shade'), marks: tick('Shipping marks', 'marks'), clouds: tick('Clouds', 'clouds'), rain: tick('Rain', 'rain'), rough: tick('Roughness from tiny waves', 'rough'), bend: tick('Refraction', 'bend'), air: tick('Air haze', 'air'), types: tick('Measured water types', 'types'), floor: tick('Seagrass and reef', 'floor'), caustics: tick('Light patterns', 'caustics'), glow: tick('Glow through crests', 'glow'), shafts: tick('Light shafts', 'shafts'), trees: tick('Trees', 'trees'), plants: tick('Seagrass and reef shapes', 'plants') }
 const panel = new SailPanel(ship, { wind: () => here, setWind: w => { ownWind = w }, own: () => ownWind !== null, set: () => hull.set.value as number, setSails: v => { hull.set.value = v }, lamp: () => hull.lit, setLamp: v => { hull.lit = v }, cabin: () => hull.below, setCabin: v => { hull.below = v }, tied: () => ship.ropes.length > 0, tie: () => tieUp(), anchor: () => useAnchor(), cut: () => cutFree(), cutting: () => cutting })
 // ---- Fishing over the starboard quarter.
 const fishing = new Fishing(Math.floor(Math.random() * 1e9)), tackle = new Tackle(), hookAt: [number, number, number] = [0, 0, 0], spotNow: Place = { tip: [0, 2, 0], out: [0, 1], depth: (x, z) => surface() - terrain.height(x, z), flow: [0, 0], ground: (x, z) => gripAt(x, z), month: 0, date: 101, sun: 0, rise: 0 }; scene.add(tackle.group); let tideAt = 0
@@ -270,6 +275,7 @@ function berth(x: number, z: number): [number, number] {
 }
 function launch(x: number, z: number, heading: number) { [x, z] = harbour.berth(x, z, heading, KETCH.length + 3, KETCH.beam / 2 + 0.3, (a, b) => surface() - terrain.height(a, b)); ship.put(x, z, heading, surface(), bay.currents.flow(x, z, moment)); pots.free(ship); fishing.stow(); cutting = 0; wake?.fresh(); hull.dry() }
 function board(i: number) {
+  if (i && state.depths && !state.water) { state.depths = false; state.water = true; sync() }       // from the drained bay: fill it first
   const was = state.boat; state.boat = i; if (!was && i) { const f = [-Math.sin(eye.yaw), -Math.cos(eye.yaw)]; launch(...berth(eye.x + f[0] * 18, eye.z + f[1] * 18), Math.atan2(f[1], f[0])) }
   Object.assign(look, [{}, { yaw: 0, pitch: -0.06 }, { yaw: 0.35, pitch: -0.24, far: 32 }, { yaw: 0, pitch: -1.05, far: 57 }, { yaw: -2, pitch: -0.42 }][i]); lens(); if (i) { ride(); if (!was) settle = true } boatBox.selectedIndex = i
 }
@@ -317,7 +323,9 @@ setView(Math.min(Math.max(+(q.get('view') ?? 1) - 1, 0), VIEWS.length - 1))
 const mirror = shared.mirror!
 // Edges are smoothed twice: four samples a pixel while drawing, then once over the finished picture for what those miss, such as wires against a bright sky.
 const view3 = pass(scene, camera, { samples: 4 }), film = new THREE.RenderPipeline(renderer); film.outputColorTransform = false; film.outputNode = fxaa(renderOutput(view3)) as any; const smooth = !q.has('rough'), show = () => { if (smooth) film.render(); else renderer.render(scene, camera) }
-const lights = (time = state.time) => { if (state.traffic) field.trains.paint(renderer); hull.cast(renderer); mirror.draw(renderer, camera, state.water && !U.under.value, [{ group: hull.group, on: state.boat > 0, level: ship.y + ship.sit[0] }, { group: harbour.group, on: harbour.near, level: surface() }, { group: others.hulls, on: others.near && state.traffic, level: surface() }, { group: wild.bodies, on: wild.near && (state.wild || state.boat > 0), level: surface() }]); if (shared.caustics && (state.caustics || state.shafts)) caustics.draw(state.shafts && eye.y - surface() < 15, time) }
+/** On glassy or nearly calm water the whole front is mirrored: the town, the land it stands on and its trees. In a breeze the waves break that picture up into nothing much, and it is left out. */
+const skyline = () => { const on = city.near && !harbour.near && eye.y < 60 && waves.steep < 0.075; mirror.beyond.value = on ? 250 : 18; return [land.group, city.group, trees.group].map(group => ({ group, on, level: surface(), within: city.front + 700 })) }
+const lights = (time = state.time) => { if (state.traffic) field.trains.paint(renderer); hull.cast(renderer, !state.clouds || base.cloud.cover < 0.97); mirror.draw(renderer, camera, state.water && !U.under.value, [{ group: hull.group, on: state.boat > 0, level: ship.y + ship.sit[0], at: hull.at.value, reach: 10, high: 18 }, { group: harbour.group, on: harbour.near, level: surface() }, { group: others.hulls, on: others.near && state.traffic, level: surface() }, { group: wild.bodies, on: wild.near && (state.wild || state.boat > 0), level: surface() }, ...skyline()]); if (shared.caustics && (state.caustics || state.shafts) && U.sun.value.y > 0.08 && (U.mean.value as number) > 0.01) caustics.draw(state.shafts && eye.y - surface() < 15, time) }
 setClear(+(q.get('clear') ?? 0) / 2)
 /** Clouds, rain and the light under them, each frame. */
 let seenWas: unknown = null, hourWas = 0
@@ -335,6 +343,7 @@ function place(budget: number) {
   water.position.set(camera.position.x, surface(), camera.position.z); field.place(eye.x, eye.z); if (pond && eye.y < 60) { pond.place(eye.x, eye.z, solids, fresh); fresh = false } harbour.showRopes(ship); potView.group.visible = state.water && !state.depths; if (potView.group.visible) potView.place(eye.x, eye.y, eye.z, origin.x, origin.z, surface(), bay.currents.flow(eye.x, eye.z, moment) as [number, number], camera.fov, renderer.domElement.height, pots.caught ? ship.world(-5.6, 0, 0) : null); harbour.place(eye.x, eye.z, eye.y, origin.x, origin.z, state.time, camera.fov, renderer.domElement.height, renderer.toneMappingExposure, here.wind); if (pond) pond.on.value = +(state.near && eye.y < 60 && !harbour.inside(eye.x, eye.z)); caustics.place(eye.x, eye.z, eye.yaw); sea.place(eye.yaw, onDeck() && Math.abs(ship.roll) > 0.3 ? 1.5 : eye.pitch, camera.aspect, camera.fov); if (Math.abs(eye.y - skyAt) > Math.max(20, skyAt * 0.15)) light()
   if (state.traffic) traffic.update(state.clock, eye, windAt); others.place(traffic.list, traffic.trains, traffic.planes, eye.x, eye.y, eye.z, origin.x, origin.z, state.time, camera.fov, renderer.domElement.height, renderer.toneMappingExposure, surface(), base.cloud.base, base.cloud.cover, state.traffic && state.water && !state.depths)
   wild.place(life, eye.x, eye.z, origin.x, origin.z, state.time, camera.fov, renderer.domElement.height, (state.wild || state.boat > 0) && state.water && !state.depths && eye.y < 600, fishSeen(state.time)); tackle.place(ship, origin.x, origin.z, fishing.state === 'away' ? null : hookAt, fishing.state === 'landed' ? 0 : fishing.line - Math.hypot(tackle.tip.x + ship.x - hookAt[0], tackle.tip.y - hookAt[1], tackle.tip.z + ship.z - hookAt[2]), camera.fov, renderer.domElement.height, state.boat > 0)
+  city.place(origin.x, origin.z, eye.x, eye.z, hourOf(state.clock), camera.fov, renderer.domElement.height, renderer.toneMappingExposure); if (state.depths || !state.city) city.group.visible = false
   stars.look(camera.fov, renderer.domElement.height, state.time); marks.place(origin.x, origin.z, state.time, renderer.toneMappingExposure); marks.group.visible = state.marks && !state.depths; wrecks.mesh.position.set(wrecks.x - origin.x, 0, wrecks.z - origin.z)
   { const on = +(state.caps && state.water), [x, z] = heading(here.from); U.spume.value = on * 3.9 / spraySight(weather.wind); U.spumeTop.value = sprayTop(here.wind); U.blown.value.set(x * here.wind * 0.8 * (state.time % 4000) - origin.x % 1e4, z * here.wind * 0.8 * (state.time % 4000) - origin.z % 1e4) }
   spray.update(eye.x, eye.z, field, here.wind, here.from, state.time, state.caps && state.water && !U.under.value, 2 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height); exposure(); hull.shine(renderer.toneMappingExposure); const off = eye.y - surface(), close = state.water && Math.abs(off) < 2.5, swell = close && state.waves ? waves.at(eye.x - field.drift.x, eye.z - field.drift.z, state.time) : 0
@@ -371,8 +380,8 @@ async function makeReady() {
     await loading.part(DRAWING, true); const steps = [waves, caps, pond, wake].flatMap(o => Object.values(o ?? {}).flat().filter((n: any) => n?.isComputeNode)) as any[]; let a = 0, b = 0, of = 1; const tell = () => loading.count(a + b, of + steps.length)
     // The programs that move the water and those that draw things are made side by side.
     await Promise.all([steps.length ? (renderer as any).compileComputeAsync(steps, () => { a++; tell() }) : null, (async () => { (view3 as any)._setupRenderTarget(renderer); await prepare(renderer, scene, camera, smooth ? (view3 as any).renderTarget : null, (n, t) => { b = n; of = t; tell() }) })()])
-    await loading.part(KETCHES, true); const things = [hull.group, harbour.group, others.hulls, wild.bodies]; let n = 0; for (const g of things) { await prepare(renderer, g, camera, mirror.target, (d, t) => loading.count(n + d / t, things.length + 1)); n++ }
-    const was = hull.group.visible; hull.group.visible = true; hull.cast(renderer); hull.group.visible = was; await settled(renderer)
+    await loading.part(KETCHES, true); const things = [hull.group, harbour.group, others.hulls, wild.bodies, land.group, city.group, trees.group]; let n = 0; for (const g of things) { await prepare(renderer, g, camera, mirror.target, (d, t) => loading.count(n + d / t, things.length + 1)); n++ }
+    const was = hull.group.visible; hull.group.visible = true; hull.cast(renderer, !state.clouds || base.cloud.cover < 0.97); hull.group.visible = was; await settled(renderer)
   } catch (e) { console.warn('Not everything could be prepared:', e) }
   await loading.part(FIRST); last = performance.now(); frame(); await settled(renderer); console.info('Loading took', JSON.stringify(await loading.done())); last = since = performance.now(); frames = 0; cpu = 0
 }
@@ -387,4 +396,4 @@ async function capture(name: string, at = 20, warm = 12) {
   const b = await new Promise<Blob | null>(r => renderer.domElement.toBlob(r, 'image/jpeg', 0.9))
   state.run = true; return (await fetch('/capture/' + name, { method: 'POST', body: b })).text()
 }
-Object.assign(window, { bay: { fishing, fishPanel, tackle, spot: () => spotNow, life, wild, traffic, others, pots, potView, useAnchor, cutFree, mirror, film, tieUp, harbour, ship, hull, wake, sail, launch, board, look, stars, clouds, rain, here: () => here, weather: () => weather, marks, pond, solids, model: bay, setClock, waiting, slow, moment: () => moment, capture, toWorld, floor, trees, forest, waves, field, caustics, U, setClear, sea, setSea, apply, sync, light, eye, state, setView, setTide, terrain, land, renderer, scene, camera, place, stats: () => ({ gpu, ready, tiles: land.count, draws: renderer.info.render.drawCalls, tris: renderer.info.render.triangles }) } })
+Object.assign(window, { bay: { HIDE, fishing, fishPanel, tackle, spot: () => spotNow, life, wild, traffic, others, pots, potView, useAnchor, cutFree, mirror, film, tieUp, harbour, city, town, ship, hull, wake, sail, launch, board, look, stars, clouds, rain, here: () => here, weather: () => weather, marks, pond, solids, model: bay, setClock, waiting, slow, moment: () => moment, capture, toWorld, floor, trees, forest, waves, field, caustics, U, setClear, sea, setSea, apply, sync, light, eye, state, setView, setTide, terrain, land, renderer, scene, camera, place, stats: () => ({ gpu, ready, tiles: land.count, draws: renderer.info.render.drawCalls, tris: renderer.info.render.triangles }) } })

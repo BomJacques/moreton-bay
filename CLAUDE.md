@@ -17,6 +17,8 @@ Real-time physically based water from Redcliffe to Tangalooma, with a real ketch
 - Ask before large downloads or restrictive licences. The user's boat photos are private: never commit or publish them.
 - The Windows program (Electron, `electron/main.cjs`, `npm run app`) is what quality is judged on now, by the user's choice; the page must still work in a browser.
 - The water mirrors the ketch and the harbour through `src/render/mirror.ts`, which draws them again upside down. Anything it should mirror must use `behindWater()` and `finish()`.
+- `tools/build_redcliffe.py` (the peninsula: `src/sim/town.ts`, `src/render/town.ts`) runs after `build_channel.py` and before `build_harbour.py`; its own copy of the ground is `data/work/heights-before-redcliffe.bin`.
+- Her surface shares corners between triangles: always read it through its index.
 - `tools/build_harbour.py` runs after `build_terrain.py` and `build_channel.py`. It always starts from `data/work/heights-before-harbour.bin`: delete that copy after rebuilding the terrain.
 - On the ketch some shine values are codes: 0.05 canvas, 0.13 and 0.33 hull, 0.68 masts, 0.72 lit port holes, 0.91 fluorescent tube, 0.93 anchor light. Never use them for anything else, or it glows at night.
 - A material may use 16 samplers and 8 streams of vertex data. Read further textures with `textureLoad` and `NearestFilter`.

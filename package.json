@@ -1,14 +1,14 @@
 {
   "name": "moreton-bay",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "check": "tsc --noEmit",
     "test": "node --test tests/*.test.ts",
-    "data": "python tools/build_terrain.py && python tools/build_channel.py && python tools/build_colour.py && python tools/build_tide.py && python tools/build_marks.py",
+    "data": "python tools/build_terrain.py && python tools/build_channel.py && python tools/build_redcliffe.py && python tools/build_harbour.py && python tools/build_colour.py && python tools/build_tide.py && python tools/build_marks.py",
     "data:current": "python tools/tide_grid.py && node tools/tide_model.mjs 1 0.7 0.024 && python tools/build_current.py",
     "desktop": "npm run build && electron .",
     "app": "npm run build && node tools/app.mjs"

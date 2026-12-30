@@ -12,11 +12,15 @@ function noise(x: number, z: number): number {
   const p = hash(i, j), q = hash(i + 1, j), r = hash(i, j + 1), s = hash(i + 1, j + 1)
   return (p + (q - p) * a + (r - p) * b + (p - q - r + s) * a * b) * 2 - 1
 }
+export interface Patch { box: number[]; heights: Uint16Array }
+const over = (q: Patch | undefined, x: number, z: number) => q !== undefined && x > q.box[0] && z > q.box[1] && x < q.box[2] && z < q.box[3]
 export class Terrain {
   /** Invented small sand waves between the 30 m survey cells. Estimated, never measured. */
   invented = true
   /** Finer ground laid over the survey in one place: Scarborough harbour. box: west, north, east, south, points across, points down. */
-  patch?: { box: number[]; heights: Uint16Array }
+  patch?: Patch
+  /** The Redcliffe peninsula, every 3 m, round that. */
+  town?: Patch
   private raw: Uint16Array
   constructor(raw: Uint16Array) {
     if (raw.length !== N * N) throw new Error(`heights: expected ${N * N} values, got ${raw.length}`)
@@ -24,8 +28,8 @@ export class Terrain {
   }
   /** Surveyed height in metres above mean sea level, smoothly joined (Catmull-Rom). */
   survey(x: number, z: number): number {
-    const q = this.patch
-    if (q && x > q.box[0] && z > q.box[1] && x < q.box[2] && z < q.box[3]) {
+    const q = over(this.patch, x, z) ? this.patch : over(this.town, x, z) ? this.town : undefined
+    if (q) {
       const [x0, z0, x1, z1, nx, nz] = q.box, u = (x - x0) / (x1 - x0) * (nx - 1), v = (z - z0) / (z1 - z0) * (nz - 1), i = Math.min(Math.floor(u), nx - 2), j = Math.min(Math.floor(v), nz - 2), a = u - i, b = v - j, k = j * nx + i, d = q.heights
       return ((d[k] * (1 - a) + d[k + 1] * a) * (1 - b) + (d[k + nx] * (1 - a) + d[k + nx + 1] * a) * b) / 100 - 100
     }

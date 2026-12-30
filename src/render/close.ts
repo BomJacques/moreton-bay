@@ -3,7 +3,7 @@
 // Left out: differences between top and bottom water, and the different speeds of short waves. Both matter little in water shallower than about 2.5 m, and deeper water is held to the wave patches.
 import * as THREE from 'three/webgpu'
 import { Fn, If, storage, instanceIndex, uniform, uniformArray, float, int, uint, vec2, vec4, uvec2, ivec2, texture, textureLoad, storageTexture, select, min, max, abs, sqrt, mix, smoothstep, clamp, floor, fract, log2, step, Loop } from 'three/tsl'
-import { HALF, CELL, N as CELLS } from '../sim/terrain.ts'
+import { HALF, CELL, N as CELLS, type Patch } from '../sim/terrain.ts'
 import { U } from './shared.ts'
 import type { Field } from './field.ts'
 type N = any
@@ -18,8 +18,8 @@ export class Close {
   /** Mean way the waves go, the tide's current here, and the step in seconds. */
   way: N = uniform(new THREE.Vector2(1, 0)); stream: N = uniform(new THREE.Vector2()); on: N = uniform(1)
   private solidA: N = uniformArray(Array.from({ length: ROOM }, () => new THREE.Vector4())); private solidB: N = uniformArray(Array.from({ length: ROOM }, () => new THREE.Vector4())); private solids: N = uniform(0, 'int')
-  private move1: N; private flow: N[]; private owed = 0; private at = { i: 1e7, j: 1e7 }; private list: Solid[] = []
-  constructor(r: THREE.WebGPURenderer, f: Field, land: THREE.DataTexture) {
+  private move1: N; private flow: N[]; private owed = 0; private level = 1e9; private at = { i: 1e7, j: 1e7 }; private list: Solid[] = []
+  constructor(r: THREE.WebGPURenderer, f: Field, land: THREE.DataTexture, fine?: Patch) {
     this.r = r; this.f = f; const M = Close.N, DX = Close.DX, H = 1 / 60, G = 9.81, cells = M * M
     const t: N = this.tex = new THREE.StorageArrayTexture(M, M, 2); t.format = THREE.RGBAFormat; t.type = THREE.HalfFloatType; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.colorSpace = THREE.NoColorSpace; t.mipmapsAutoUpdate = true
     const buf = () => storage(new THREE.StorageBufferAttribute(new Float32Array(cells * 4), 4), 'vec4') as N
@@ -34,6 +34,12 @@ export class Close {
     this.move1 = Fn(() => {
       const w = world().toVar(), p = place(w).toVar(), g = p.add(f.eye).add(HALF).div(CELL).toVar(), k = floor(g).toVar(), q = (fract(g) as N).toVar(), cx = cubic(q.x).toVar(), cz = cubic(q.y).toVar(); let h: N = float(0)
       for (let j = 0; j < 4; j++) { let row: N = float(0); for (let i = 0; i < 4; i++) row = row.add((textureLoad(land, ivec2(k.add(vec2(i - 1, j - 1)).clamp(0, CELLS - 1))) as N).r.mul(cx.element(i))); h = h.add(row.mul(cz.element(j))) }
+      // Along the Redcliffe peninsula the finer survey, so that waves meet the beaches and walls that are drawn.
+      if (fine) {
+        const [x0, z0, x1, z1, nx, nz] = fine.box, ground = new THREE.DataTexture(Uint16Array.from(fine.heights, v => THREE.DataUtils.toHalfFloat(v / 100 - 100)), nx, nz, THREE.RedFormat, THREE.HalfFloatType); ground.unpackAlignment = 1; ground.needsUpdate = true
+        h = h.toVar(); const u = p.add(f.eye).sub(vec2(x0, z0)).div(vec2(x1 - x0, z1 - z0)).mul(vec2(nx - 1, nz - 1)).toVar() as N
+        If(u.x.greaterThan(0).and(u.y.greaterThan(0)).and(u.x.lessThan(nx - 1)).and(u.y.lessThan(nz - 1)), () => { const i = floor(u) as N, t = u.sub(i) as N, get = (x: number, y: number): N => (textureLoad(ground, ivec2(i.add(vec2(x, y)))) as N).r; h.assign(mix(mix(get(0, 0), get(1, 0), t.x), mix(get(0, 1), get(1, 1), t.x), t.y)) })
+      }
       const b = h.toVar(), near = float(0).toVar()
       Loop(this.solids, ({ i }: N) => {
         const a = this.solidA.element(i), c = this.solidB.element(i), d = p.sub(a.xy).toVar(), l = vec2(d.x.mul(c.x).add(d.y.mul(c.y)), d.y.mul(c.x).sub(d.x.mul(c.y))), r2 = l.length().div(a.z.mul(0.44))
@@ -89,6 +95,8 @@ export class Close {
   private inside = (p: N): N => { const q = p.sub(this.corner).div(Close.N * Close.DX); return step(0.02, min(min(q.x, q.y), min(q.x.oneMinus(), q.y.oneMinus()))) }
   /** Slides the window with the eye in steps of 8 m. Solid things are asked for only when it moves. */
   place(x: number, z: number, solids: (x: number, z: number, reach: number) => Solid[], fresh = false) {
+    // A jump of the clock moves the tide in one go: water left at its old level would run in from the edge as a straight step.
+    const level = U.tide.value as number; if (Math.abs(level - this.level) > 0.02) fresh = true; this.level = level
     const M = Close.N, D = Close.DX, S = 32, i = Math.round(x / D / S) * S - M / 2, j = Math.round(z / D / S) * S - M / 2, L = M * D, m = (v: number) => v - Math.floor(v / L) * L
     this.corner.value.set(i * D - x, j * D - z); this.off.value.set(m(x), m(z)); if (i === this.at.i && j === this.at.j && !fresh) return
     this.old.value.set(fresh ? 1e7 : this.at.i, fresh ? 1e7 : this.at.j); this.base.value.set(i, j); this.at = { i, j }

@@ -3,10 +3,10 @@ import * as THREE from 'three/webgpu'
 import { attribute, texture, varying, uv, vec2, vec3, vec4, float, cameraPosition, positionWorld, modelWorldMatrix, normalize, dot, cross, max, mix, sin, cos, atan, floor, step, uniform, log2, fwidth, mx_noise_float } from 'three/tsl'
 import { HALF, SIZE } from '../sim/terrain.ts'
 import { PLOT, STRIDE, type Forest } from '../sim/trees.ts'
-import { U, drop, finish, litBy, sunHere } from './shared.ts'
+import { U, clearTo, onLand, drop, finish, litBy, sunHere } from './shared.ts'
 import { SHAPES, VARIANTS, leafSheet, treeShape } from './treeshapes.ts'
 type N = any
-export const NEAR = 60, FAR = 1700                                     // metres: full shapes up to about NEAR, pictures up to about FAR
+export const NEAR = 60, FAR = 1700, FARTHER = 7000                                     // metres: full shapes up to about NEAR, pictures up to about FAR
 const FRAME = 0.8, TURNS = 4, TILTS = [6, 48], ACROSS = TURNS * TILTS.length, CELL = 224
 interface Plot { list: Float32Array; mesh: THREE.Mesh<THREE.InstancedBufferGeometry> | null; i: number; j: number; used: number }
 export class Trees {
@@ -33,9 +33,9 @@ export class Trees {
       for (const s of shapes) { const geo = this.copy(s), mesh = new THREE.Mesh(geo, m); mesh.frustumCulled = false; mesh.visible = false; this.group.add(mesh); this.near.push({ mesh, a: new Float32Array(0), b: new Float32Array(0), n: 0 }) }
     }
     { // further out: a picture facing the eye
-      const m = this.card = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), g: N = attribute('position', 'vec3'), flat = normalize(off.xz) as N, high = step(0.45, off.y.negate().div(d))
-      const right = vec3(flat.y.negate(), 0, flat.x), up = mix(vec3(0, 1, 0), normalize(cross(right, off)), high), size = A.w.mul(FRAME).mul(step(swap, d)).mul(step(d, float(FAR).add(B.z.mul(400))))
-      m.positionNode = A.xyz.add(vec3(0, A.w.mul(0.5), 0)).add(right.mul(g.x).add(up.mul(g.y)).mul(size)).sub(vec3(0, drop(off.xz), 0))
+      const m = this.card = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), g: N = attribute('position', 'vec3'), flat = normalize(off.xz) as N, high = step(0.45, off.y.negate().div(d)), reach = mix(float(FAR), float(FARTHER), B.w)
+      const right = vec3(flat.y.negate(), 0, flat.x), up = mix(vec3(0, 1, 0), normalize(cross(right, off)), high), size = A.w.mul(FRAME).mul(step(swap, d)).mul(step(d, reach.add(B.z.mul(400))))
+      m.positionNode = A.xyz.add(vec3(0, A.w.mul(0.5), 0)).add(right.mul(g.x).add(up.mul(g.y)).mul(size)).sub(vec3(0, drop(off.xz), 0)); m.vertexNode = onLand(A.xyz.add(vec3(0, A.w.mul(0.5), 0)).add(right.mul(g.x).add(up.mul(g.y)).mul(size))).clip
       const side = floor(atan(flat.x.negate(), flat.y.negate()).sub(B.x).div(Math.PI * 2 / TURNS).add(0.5).add(TURNS * 4)).mod(TURNS), cell = vec2(side.add(high.mul(TURNS)), B.y)
       const at = varying(cell.add(vec2(g.x.mul(0.5).add(0.5), float(0.5).sub(g.y.mul(0.5)))).div(vec2(ACROSS, SHAPES))) as N, c: N = texture(atlas.tone, at), e: N = texture(atlas.face, at), soft = log2(max((fwidth(at) as N).y.mul(SHAPES * CELL), 1))
       m.maskNode = c.a.mul(soft.mul(0.22).add(1)).greaterThan(0.42) as N
@@ -59,9 +59,9 @@ export class Trees {
     return { tone: shoot(t.rgb.mul(mix(float(1), tx.r, leaf))), face: shoot(attribute('normal', 'vec3').mul(0.5).add(0.5)), open: shoot(vec3(t.a, leaf, 0)) }
   }
   private plot(i: number, j: number): Plot {
-    const list = this.forest.grow(i, j), n = list.length / STRIDE, p: Plot = { list, mesh: null, i, j, used: 0 }; if (!n) return p
+    const list = this.forest.grow(i, j), n = list.length / STRIDE, town = this.forest.inTown(i, j), p: Plot = { list, mesh: null, i, j, used: 0 }; if (!n) return p
     const g = this.copy(this.quad), a = new Float32Array(n * 4), b = new Float32Array(n * 4); let lo = 1e9, hi = -1e9
-    for (let k = 0; k < n; k++) { const o = k * STRIDE; a.set(list.subarray(o, o + 4), k * 4); b[k * 4] = list[o + 4]; b[k * 4 + 1] = list[o + 5] * VARIANTS + (list[o + 6] * 97 % 1 < 0.5 ? 0 : 1); b[k * 4 + 2] = list[o + 6]; lo = Math.min(lo, list[o + 1]); hi = Math.max(hi, list[o + 1] + list[o + 3]) }
+    for (let k = 0; k < n; k++) { const o = k * STRIDE; a.set(list.subarray(o, o + 4), k * 4); b[k * 4] = list[o + 4]; b[k * 4 + 1] = list[o + 5] * VARIANTS + (list[o + 6] * 97 % 1 < 0.5 ? 0 : 1); b[k * 4 + 2] = list[o + 6]; b[k * 4 + 3] = +town; lo = Math.min(lo, list[o + 1]); hi = Math.max(hi, list[o + 1] + list[o + 3]) }
     g.setAttribute('treeA', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('treeB', new THREE.InstancedBufferAttribute(b, 4)); g.instanceCount = n
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(PLOT / 2, (lo + hi) / 2, PLOT / 2), Math.hypot(PLOT * 0.72, (hi - lo) / 2 + 5)); p.mesh = new THREE.Mesh(g, this.card); this.group.add(p.mesh); return p
   }
@@ -71,11 +71,13 @@ export class Trees {
     for (const p of this.plots.values()) if (p.mesh) p.mesh.visible = false
     const want: [number, number, number][] = []
     for (let j = Math.floor(pz) - R; j <= pz + R; j++) for (let i = Math.floor(px) - R; i <= px + R; i++) { const d = Math.hypot(Math.max(Math.abs(px - i - 0.5) - 0.5, 0) * PLOT, Math.max(Math.abs(pz - j - 0.5) - 0.5, 0) * PLOT, Math.max(y - 60, 0)); if (d < FAR + 400 && this.forest.has(i, j)) want.push([d, i, j]) }
+    // Over the houses of Redcliffe the land is not raised to the tree tops, so its trees are drawn from much further off: every one near by, then a fair share of them.
+    if (this.forest.town) { const b = this.forest.town.box, at = (v: number) => Math.floor((v + HALF) / PLOT); for (let j = at(b[1]); j <= at(b[3]); j++) for (let i = at(b[0]); i <= at(b[2]); i++) { const d = Math.hypot(px - i - 0.5, pz - j - 0.5) * PLOT; if (d >= FAR + 400 && d < Math.min(FARTHER, clearTo()) && !want.some(w => w[1] === i && w[2] === j) && this.forest.has(i, j) && this.forest.inTown(i, j)) want.push([d, i, j]) } }
     want.sort((a, b) => a[0] - b[0]); let grown = false
     for (const [d, i, j] of want) {
       const key = `${i}/${j}`; let p = this.plots.get(key); if (!p) { if (performance.now() - t0 > budgetMs) { done = false; continue } p = this.plot(i, j); this.plots.set(key, p); if (d < 200) grown = true }
       p.used = this.frame; if (!p.mesh) continue
-      p.mesh.visible = true; p.mesh.position.set(i * PLOT - HALF - ox, 0, j * PLOT - HALF - oz); this.seen += p.mesh.geometry.instanceCount
+      const all = p.list.length / STRIDE; p.mesh.geometry.instanceCount = d < FAR + 400 ? all : Math.ceil(all * Math.max(1 - (d - FAR - 400) / 5000, 0.3)); p.mesh.visible = true; p.mesh.position.set(i * PLOT - HALF - ox, 0, j * PLOT - HALF - oz); this.seen += p.mesh.geometry.instanceCount
     }
     if (this.plots.size > 260) for (const [k, p] of this.plots) if (this.frame - p.used > 240) { if (p.mesh) { this.group.remove(p.mesh); p.mesh.geometry.dispose() } this.plots.delete(k) }
     if (grown || Math.hypot(x - this.at.x, z - this.at.z) > 6) this.gather(x, z)

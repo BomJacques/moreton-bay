@@ -1,5 +1,6 @@
 // The ketch, built from code after the user's own photos. Measured places come from sim/ketch.ts; the size of fittings is judged by eye against people and posts in the photos. BOAT.md says which is which.
 import * as THREE from 'three/webgpu'
+import { share } from './share.ts'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { STERN, BOW, SPRIT, HALF_LINE, KEEL_END, belly, breadth, keel, sheer, width, MAIN, MIZZEN } from '../sim/ketch.ts'
 type V = [number, number, number]; type C = [number, number, number]
@@ -95,7 +96,36 @@ function shade(k: Kit): Float32Array {
     let open = 0, sum = 0; for (const [dx, dy, dz] of rays) { const w = dx * nx + dy * ny + dz * nz; if (w < 0.12) continue; sum += w; let free = 1; for (let s = 0.2; s < 1.5; s += S) { const gx = Math.floor((x + nx * 0.07 + dx * s - ox) / S), gy = Math.floor((y + ny * 0.07 + dy * s - oy) / S), gz = Math.floor((z + nz * 0.07 + dz * s - oz) / S); if (gx < 0 || gy < 0 || gz < 0 || gx >= X || gy >= Y || gz >= Z) break; if (full[(gz * Y + gy) * X + gx]) { free = Math.min(s / 1.5, 1) ** 1.5; break } } open += w * free }
     out[i] = sum ? 0.25 + 0.75 * open / sum : 1; known.set(key, out[i])
   }
+  // So few rays through so coarse a model leave smudges on flat faces. Each face is evened out over half a metre, apart from faces that look another way, so only the broad fall of light stays; creases are shaded finely in the shader.
+  const B = 0.12, bins = new Map<number, [number, number]>(), of = (i: number, dx = 0, dy = 0, dz = 0) => { const a = Math.abs(k.nor[i * 3]), b = Math.abs(k.nor[i * 3 + 1]), c = Math.abs(k.nor[i * 3 + 2]), w = a > b && a > c ? 0 : b > c ? 1 : 2; return ((((Math.floor((P[i * 3 + 2] + 4) / B) + dz) * 256 + Math.floor((P[i * 3 + 1] + 3) / B) + dy) * 256 + Math.floor((P[i * 3] + 9) / B) + dx) * 6) + w * 2 + +(k.nor[i * 3 + w] > 0) }
+  for (let i = 0; i < out.length; i++) { if (P[i * 3 + 1] > 4.8) continue; const c = of(i), b = bins.get(c); if (b) { b[0] += out[i]; b[1]++ } else bins.set(c, [out[i], 1]) }
+  const even = new Map<number, number>(); for (let i = 0; i < out.length; i++) {
+    if (P[i * 3 + 1] > 4.8) continue; const c = of(i); let v = even.get(c)
+    if (v === undefined) { let s = 0, n = 0; for (let z = -4; z <= 4; z++) for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) { const r = x * x + y * y + z * z; if (r > 18) continue; const b = bins.get(c + ((z * 256 + y) * 256 + x) * 6); if (b) { const w = 1 - r / 20; s += b[0] / b[1] * w; n += w } } even.set(c, v = s / n) }
+    out[i] = v
+  }
   return out
+}
+/** How far every place in and round her is from her nearest surface, up to 0.6 m, in steps of 5 cm: from this the shading of creases is worked out for each dot of the picture. Things that move or hang loose are left out. */
+export const NEAR = { step: 0.05, at: [-7.4, -0.5, -2.4] as V, size: [290, 78, 96] as V, reach: 0.6 }
+/** index: which three corners make each triangle; feel: four numbers for each corner. */
+export function nearness(P: ArrayLike<number>, feel: ArrayLike<number>, index: ArrayLike<number>): Uint8Array {
+  const { step: S, at: [ox, oy, oz], size: [X, Y, Z], reach } = NEAR, FAR = 1e6, d = new Float32Array(X * Y * Z).fill(FAR), to = new Float32Array(X * Y * Z * 3), n = index.length / 3
+  for (let t = 0; t < n; t++) {
+    const f = index[t * 3] * 4, o = index[t * 3] * 3, p = index[t * 3 + 1] * 3, q = index[t * 3 + 2] * 3; if (feel[f + 1] > 0 || feel[f + 2] > 0.5) continue
+    const ax = P[o], ay = P[o + 1], az = P[o + 2], bx = P[p] - ax, by = P[p + 1] - ay, bz = P[p + 2] - az, cx = P[q] - ax, cy = P[q + 1] - ay, cz = P[q + 2] - az, m = Math.min(Math.ceil(Math.max(Math.hypot(bx, by, bz), Math.hypot(cx, cy, cz), Math.hypot(cx - bx, cy - by, cz - bz)) / (S * 0.5)) || 1, 400)
+    for (let i = 0; i <= m; i++) for (let j = 0; j <= m - i; j++) {
+      const u = i / m, v = j / m, gx = (ax + bx * u + cx * v - ox) / S, gy = (ay + by * u + cy * v - oy) / S, gz = (az + bz * u + cz * v - oz) / S, x = Math.floor(gx), y = Math.floor(gy), z = Math.floor(gz); if (x < 1 || y < 1 || z < 1 || x >= X - 1 || y >= Y - 1 || z >= Z - 1) continue
+      for (let k = z - 1; k <= z + 1; k++) for (let h = y - 1; h <= y + 1; h++) { const e = (k + 0.5 - gz) ** 2 + (h + 0.5 - gy) ** 2, r = (k * Y + h) * X; for (let w = x - 1; w <= x + 1; w++) { const q = e + (w + 0.5 - gx) ** 2; if (q < d[r + w]) { d[r + w] = q; const c = (r + w) * 3; to[c] = gx; to[c + 1] = gy; to[c + 2] = gz } } }
+    }
+  }
+  // Each place then hears from its neighbours, to and fro along each direction, which point of her is nearest, and measures the way there itself. Counting in whole steps instead would leave streaks on flat walls.
+  const most = (reach / S + 1) ** 2, hear = (i: number, j: number, x: number, y: number, z: number) => { if (d[j] > most) return; const c = j * 3, a = to[c], b = to[c + 1], e = to[c + 2], q = (x + 0.5 - a) ** 2 + (y + 0.5 - b) ** 2 + (z + 0.5 - e) ** 2; if (q < d[i]) { d[i] = q; const o = i * 3; to[o] = a; to[o + 1] = b; to[o + 2] = e } }, XY = X * Y
+  for (let round = 0; round < 2; round++) {
+    for (let z = 0; z < Z; z++) for (let y = 0; y < Y; y++) for (let x = 0, i = (z * Y + y) * X; x < X; x++, i++) { if (x) hear(i, i - 1, x, y, z); if (y) hear(i, i - X, x, y, z); if (z) hear(i, i - XY, x, y, z) }
+    for (let z = Z - 1; z >= 0; z--) for (let y = Y - 1; y >= 0; y--) for (let x = X - 1, i = (z * Y + y) * X + x; x >= 0; x--, i--) { if (x < X - 1) hear(i, i + 1, x, y, z); if (y < Y - 1) hear(i, i + X, x, y, z); if (z < Z - 1) hear(i, i + XY, x, y, z) }
+  }
+  return Uint8Array.from(d, v => Math.round(Math.min(Math.sqrt(v) * S / reach, 1) * 255))
 }
 export function buildKetch(): { body: THREE.BufferGeometry; glass: THREE.BufferGeometry } {
   LIT.length = 0
@@ -326,5 +356,5 @@ export function buildKetch(): { body: THREE.BufferGeometry; glass: THREE.BufferG
   for (const [x, s] of [[1.9, 1], [1.02, -1], [-2.2, 1]]) { const z = s * (breadth(x) - 0.12), y = sheer(x) + 0.3; for (let i = 0; i < 5; i++) { const g = new THREE.TorusGeometry(0.1 + i * 0.007, 0.011, 6, 18); g.scale(0.75, 1.5 + i * 0.05, 1); k.put(g, ROPE, 0, [x + i * 0.012, y - i * 0.01, z + (i - 2) * 0.018]) } } void CANVAS
   const n = k.pos.length / 3, sky = shade(k), feel = new Float32Array(n * 4); for (let i = 0; i < n; i++) feel.set([k.feel[i * 3], k.feel[i * 3 + 1], k.feel[i * 3 + 2], sky[i]], i * 4)
   const g = new THREE.BufferGeometry(), set = (name: string, a: number[] | Float32Array, s: number) => g.setAttribute(name, new THREE.BufferAttribute(a instanceof Float32Array ? a : new Float32Array(a), s)); set('position', k.pos, 3); set('normal', k.nor, 3); set('paint', k.col, 3); set('feel', feel, 4)
-  const gp: number[] = [], gn: number[] = []; for (const q of glass) { const f = q.index ? q.toNonIndexed() : q; gp.push(...f.attributes.position.array); gn.push(...f.attributes.normal.array) } const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3)); G.setAttribute('normal', new THREE.Float32BufferAttribute(gn, 3)); return { body: g, glass: G }
+  const gp: number[] = [], gn: number[] = []; for (const q of glass) { const f = q.index ? q.toNonIndexed() : q; gp.push(...f.attributes.position.array); gn.push(...f.attributes.normal.array) } const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3)); G.setAttribute('normal', new THREE.Float32BufferAttribute(gn, 3)); return { body: share(g), glass: G }
 }

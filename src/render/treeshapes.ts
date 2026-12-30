@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu'
 import { SPREAD } from '../sim/trees.ts'
 type V = [number, number, number]
-interface Kind { first: number; limbs: number; rise: number; girth: number; sprays: number; size: number; cell: number; crown: (t: number) => number; wood: V; leaf: V; lean: number }
+interface Kind { first: number; limbs: number; rise: number; girth: number; sprays: number; size: number; cell: number; crown: (t: number) => number; wood: V; leaf: V; lean: number; /** Branches in each ring, when they grow in rings. */ rings?: number }
 // crown(t): width of the crown at height t (0 at the lowest limb, 1 at the top), against its widest.
 const dome = (t: number) => Math.sqrt(Math.max(1 - (t * 1.25 - 0.45) ** 2 / 0.72, 0.03)), cone = (t: number) => 1.05 - t * 0.9
 const K: Kind[] = [
@@ -13,6 +13,8 @@ const K: Kind[] = [
   { first: 0.1, limbs: 13, rise: 0.7, girth: 0.028, sprays: 360, size: 0.14, cell: 2, crown: dome, wood: [0.24, 0.21, 0.18], leaf: [0.045, 0.074, 0.028], lean: 0.1 },
   { first: 0.34, limbs: 24, rise: 0.25, girth: 0.02, sprays: 320, size: 0.09, cell: 1, crown: cone, wood: [0.2, 0.14, 0.1], leaf: [0.036, 0.056, 0.026], lean: 0.03 },
   { first: 0.2, limbs: 14, rise: 0.7, girth: 0.03, sprays: 360, size: 0.13, cell: 2, crown: dome, wood: [0.24, 0.2, 0.16], leaf: [0.042, 0.07, 0.027], lean: 0.06 },
+  // Norfolk pine: straight, with level branches in rings, one above the other.
+  { first: 0.13, limbs: 60, rise: 0.1, girth: 0.017, sprays: 460, size: 0.05, cell: 1, crown: t => 1.02 - t * 0.93, wood: [0.17, 0.135, 0.11], leaf: [0.044, 0.068, 0.034], lean: 0.008, rings: 6 },
 ]
 export const VARIANTS = 2, SHAPES = K.length * VARIANTS
 export function treeShape(kind: number, variant: number): THREE.BufferGeometry {
@@ -35,16 +37,16 @@ export function treeShape(kind: number, variant: number): THREE.BufferGeometry {
   for (let i = 0; i < 10; i++) { const o = (foot + i) * 3, c = trunk(-0.03); pos[o] = c.x + (pos[o] - c.x) * 1.7; pos[o + 2] = c.z + (pos[o + 2] - c.z) * 1.7 }      // spreads into the ground
   const tips: THREE.Vector3[] = []
   for (let i = 0; i < k.limbs; i++) {
-    const u = (i + R() * 0.7) / k.limbs, y = k.first + (0.93 - k.first) * u, from = trunk(y * 0.94), ang = i * 2.4 + R() * 0.8, len = Math.max(wide * k.crown(u) * (0.75 + 0.35 * R()), 0.04), up = len * k.rise * (0.6 + R() * 0.6)
+    const u = k.rings ? Math.floor(i / k.rings) / (k.limbs / k.rings) : (i + R() * 0.7) / k.limbs, y = k.first + (0.93 - k.first) * u, from = trunk(y * 0.94), ang = k.rings ? i / k.rings * 6.2832 + Math.floor(i / k.rings) * 0.5 + R() * 0.15 : i * 2.4 + R() * 0.8, len = Math.max(wide * k.crown(u) * (0.75 + 0.35 * R()), 0.04), up = len * k.rise * (0.6 + R() * 0.6)
     const to = new THREE.Vector3(from.x + Math.cos(ang) * len, Math.min(from.y + up, 0.97), from.z + Math.sin(ang) * len), c = from.clone().lerp(to, 0.5); c.y -= up * 0.12
     tube([from, c, to], k.girth * (0.5 - 0.25 * u), k.girth * 0.12, 5); tips.push(to, to.clone(), c.clone().lerp(to, 0.4))
-    for (let j = 0; j < 3; j++) { const e = c.clone().lerp(to, R() * 0.7), g = to.clone().add(new THREE.Vector3(R() - 0.5, R() * 0.7 - 0.2, R() - 0.5).multiplyScalar(len * 0.95)); g.y = Math.min(g.y, 0.98); tube([e, g], k.girth * 0.16, k.girth * 0.05, 3); tips.push(g, g.clone()) }
+    for (let j = 0; j < 3; j++) { const e = c.clone().lerp(to, R() * 0.7), g = to.clone().add(new THREE.Vector3(R() - 0.5, (R() * 0.7 - 0.2) * (k.rings ? 0.2 : 1), R() - 0.5).multiplyScalar(len * (k.rings ? 0.7 : 0.95))); g.y = Math.min(g.y, 0.98); tube([e, g], k.girth * 0.16, k.girth * 0.05, 3); tips.push(g, g.clone()) }
   }
   tips.push(trunk(0.95), trunk(0.97), trunk(0.92))
   const x = new THREE.Vector3(), y = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler()
   for (let i = 0; i < k.sprays; i++) {
-    const at = tips[i % tips.length], clump = k.size * 0.85, p = new THREE.Vector3(at.x + (R() + R() - 1) * clump, Math.min(at.y + (R() + R() - 0.9) * clump * 0.7, 1), at.z + (R() + R() - 1) * clump)
-    e.set((R() - 0.5) * 2.2, R() * 6.2832, (R() - 0.5) * 1.6); q.setFromEuler(e); const z = k.size * (0.6 + 0.5 * R()); x.set(z, 0, 0).applyQuaternion(q); y.set(0, z, 0).applyQuaternion(q)
+    const at = tips[i % tips.length], clump = k.size * 0.85, p = new THREE.Vector3(at.x + (R() + R() - 1) * clump, Math.min(at.y + (R() + R() - 0.9) * clump * (k.rings ? 0.3 : 0.7), 1), at.z + (R() + R() - 1) * clump)
+    e.set(k.rings ? 1.57 + (R() - 0.5) * 1.1 : (R() - 0.5) * 2.2, R() * 6.2832, (R() - 0.5) * 1.6); q.setFromEuler(e); const z = k.size * (0.6 + 0.5 * R()); x.set(z, 0, 0).applyQuaternion(q); y.set(0, z, 0).applyQuaternion(q)
     // Leaves are lit as part of the whole crown, not as flat cards.
     n.set((p.x - at.x) / clump * 0.8 + (p.x - mid.x) / wide, (p.y - mid.y) / half + 0.35, (p.z - at.z) / clump * 0.8 + (p.z - mid.z) / wide).normalize(); const o = open(p), v = 0.75 + 0.5 * R(), warm = R() * 0.25, base = pos.length / 3
     for (const [cx, cy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { pos.push(p.x + (x.x * cx + y.x * cy) * 0.5, p.y + (x.y * cx + y.y * cy) * 0.5, p.z + (x.z * cx + y.z * cy) * 0.5); nor.push(n.x, n.y, n.z); uv.push((k.cell + 0.5 + cx * 0.48) / 4, 0.5 + cy * 0.48); col.push(k.leaf[0] * v * (1 + warm), k.leaf[1] * v, k.leaf[2] * v * (1 - warm), o) }

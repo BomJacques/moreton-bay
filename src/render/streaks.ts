@@ -8,10 +8,10 @@ import type { Field } from './field.ts'
 type N = any
 /** Strength of each lamp in candela: a small channel light seen 4 to 5 miles off. The map gives no strengths, so this is estimated. */
 const CANDELA = 40, REACH = 5000, STEPS = 28
-export function makeStreaks(lamps: { at: THREE.Vector3; colour: [number, number, number]; beat: number[] }[], f: Field, time: N, power: N): THREE.Mesh {
+export function makeStreaks(lamps: { at: THREE.Vector3; colour: [number, number, number]; beat: number[]; candela?: number }[], f: Field, time: N, power: N): THREE.Mesh {
   const g = new THREE.InstancedBufferGeometry(), pos: number[] = [], idx: number[] = []; for (let i = 0; i <= STEPS; i++) pos.push(i / STEPS, -1, 0, i / STEPS, 1, 0); for (let i = 0; i < STEPS; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3)
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setIndex(idx); g.instanceCount = lamps.length
-  const inst = (k: string, d: number[], n: number) => g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(d), n)); inst('spot', lamps.flatMap(l => l.at.toArray()), 3); inst('glow', lamps.flatMap(l => l.colour), 3); inst('beat', lamps.flatMap(l => l.beat), 4)
+  const inst = (k: string, d: number[], n: number) => g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(d), n)); inst('spot', lamps.flatMap(l => l.at.toArray()), 3); inst('glow', lamps.flatMap(l => l.colour), 3); inst('beat', lamps.flatMap(l => l.beat), 4); inst('strong', lamps.map(l => (l.candela ?? CANDELA) / SUN_LUX), 1)
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }), w = f.w
   const a: N = attribute('position', 'vec3'), beat: N = attribute('beat', 'vec4'), base = (modelWorldMatrix.mul(vec4(0, 0, 0, 1)) as N).xyz, lamp0 = (modelWorldMatrix.mul(vec4(attribute('spot', 'vec3') as N, 1)) as N).xyz.sub(cameraPosition) as N
   const D = lamp0.xz.length() as N, E = cameraPosition.y.sub(U.tide).max(0.2) as N, H = lamp0.y.add(E).sub(drop(lamp0.xz)).max(0.3) as N, dir = lamp0.xz.div(D) as N
@@ -28,7 +28,7 @@ export function makeStreaks(lamps: { at: THREE.Vector3; colour: [number, number,
   const P = vec3(p.x, 0, p.y), v = normalize(P.sub(vec3(0, eye, 0))) as N, to = lamp.sub(P) as N, r2 = dot(to, to), l = to.div(sqrt(r2)) as N, hv = normalize(l.sub(v)) as N, n = normalize(vec3(slope.x.negate(), 1, slope.y.negate())) as N, hs = hv.xz.negate().div(hv.y.max(0.02)).sub(slope) as N
   const pr = exp(hs.x.mul(hs.x).div(sv.x).add(hs.y.mul(hs.y).div(sv.y)).mul(-0.5)).div(sqrt(sv.x.mul(sv.y)).mul(2 * Math.PI)), sigma = sqrt(sv.x.add(sv.y).mul(0.5)), hide = (q: N): N => { const t = q.div(sqrt(float(1).sub(q.mul(q)).max(1e-6))).div(sigma.mul(1.4142)); return select(t.lessThan(1.6), float(1).sub(t.mul(1.259)).add(t.mul(t).mul(0.396)).div(t.mul(3.535).add(t.mul(t).mul(2.181)).max(1e-4)), float(0)) }
   const cv = max(dot(v.negate(), n), 0.004), cl = max(dot(l, n), 0.004), F = float(0.02).add(float(1).sub(clamp(dot(hv, l), 0, 1)).pow(5).mul(0.98))
-  const E0 = U.gain.mul(CANDELA / SUN_LUX).div(r2), out = E0.mul(F).mul(pr).div(hv.y.max(0.02).pow(4)).div(cv.mul(4).mul(hide(cv).add(hide(cl)).add(1))) as N
+  const E0 = U.gain.mul(varying(attribute('strong', 'float'))).div(r2), out = E0.mul(F).mul(pr).div(hv.y.max(0.02).pow(4)).div(cv.mul(4).mul(hide(cv).add(hide(cl)).add(1))) as N
   // Turned down a little from the sum, at the user's request.
   m.outputNode = vec4(glow.mul(min(out.mul(0.7), power.mul(0.4))), 1) as N
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 5.5; return mesh

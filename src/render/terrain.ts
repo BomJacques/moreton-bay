@@ -1,10 +1,10 @@
 // Land and seabed as square tiles that split as you get near. Built on demand from the real heights.
 import * as THREE from 'three/webgpu'
-import { texture, textureLoad, ivec2, int, exp2, floor, vec2, vec3, vec4, float, mix, smoothstep, positionWorld, normalWorld, normalize, dot, fwidth, mx_noise_float, log2, max, cameraPosition, modelWorldMatrix, positionLocal } from 'three/tsl'
+import { Fn, If, texture, textureLoad, ivec2, int, exp2, floor, vec2, vec3, vec4, float, mix, smoothstep, positionWorld, normalWorld, normalize, dot, fwidth, mx_noise_float, log2, max, cameraPosition, modelWorldMatrix, positionLocal } from 'three/tsl'
 import { SIZE, HALF, Terrain } from '../sim/terrain.ts'
 import { FAR } from './trees.ts'
 import type { Forest } from '../sim/trees.ts'
-import { U, curved, trueHeight, finish, behindWater, litBy, lampLight } from './shared.ts'
+import { U, shared, waterAt, curved, trueHeight, finish, behindWater, litBy, lampLight, townLight } from './shared.ts'
 
 const Q = 64, W = Q + 1, MAXL = 9                      // 1.6 m between points at the finest level
 const COUNT = W * W + 4 * W
@@ -21,13 +21,13 @@ function sharedIndex(): THREE.BufferAttribute {
 }
 /** Where weed and rock grow at a place in world metres. The amount is measured, the shape of each patch is invented. Used by the floor's colour and by the plants on it. */
 export function growth(habitat: THREE.Texture, w: any, dist: any): { weed: any; rock: any; mud: any } {
-  const kind: any = (texture(habitat, w.div(SIZE).add(0.5)) as any).level(0), close = float(1).sub(smoothstep(60, 400, dist)), even = (n: any): any => smoothstep(-0.55, 0.55, n)
-  const patch = (amount: any, n: any): any => mix(amount, smoothstep(-0.2, 0.2, amount.sub(even(n))).mul(smoothstep(0, 0.05, amount)), close)
-  return { mud: kind.b, weed: patch(kind.r, mx_noise_float(w.div(7)).mul(0.55).add(mx_noise_float(w.div(1.7).add(9)).mul(0.4)).add(mx_noise_float(w.div(0.45)).mul(0.3)).add(mx_noise_float(w.div(0.13)).mul(0.22))), rock: patch(kind.g, mx_noise_float(w.div(5)).mul(0.5).add(mx_noise_float(w.div(1.3).add(5)).mul(0.45)).add(mx_noise_float(w.div(0.35)).mul(0.35))) }
+  const kind: any = (texture(habitat, w.div(SIZE).add(0.5)) as any).level(0).toVar(), close: any = float(1).sub(smoothstep(60, 400, dist)).toVar(), even = (n: any): any => smoothstep(-0.55, 0.55, n)
+  const patch = (amount: any, noise: () => any): any => (Fn(() => { const o: any = float(amount).toVar(); If(amount.greaterThan(0).and(close.greaterThan(0)), () => { o.assign(mix(amount, smoothstep(-0.2, 0.2, amount.sub(even(noise()))).mul(smoothstep(0, 0.05, amount)), close)) }); return o }) as any)().toVar()       // the shapes only where something grows
+  return { mud: kind.b, weed: patch(kind.r, () => mx_noise_float(w.div(7)).mul(0.55).add(mx_noise_float(w.div(1.7).add(9)).mul(0.4)).add(mx_noise_float(w.div(0.45)).mul(0.3)).add(mx_noise_float(w.div(0.13)).mul(0.22))), rock: patch(kind.g, () => mx_noise_float(w.div(5)).mul(0.5).add(mx_noise_float(w.div(1.3).add(5)).mul(0.45)).add(mx_noise_float(w.div(0.35)).mul(0.35))) }
 }
 /** The harbour's ground picture, blended by hand between dots: the land already uses all 16 samplers a surface may have. */
-const smooth = (t: THREE.Texture, at: any, box: number[], dist: any): any => {
-  const W0 = (box[2] - box[0]) * 2, H0 = (box[3] - box[1]) * 2, level: any = floor(log2(max(dist.div(450), 1)).min(6)), k: any = exp2(level), size: any = vec2(floor(float(W0).div(k)), floor(float(H0).div(k))), p: any = at.clamp(0, 1).mul(size).sub(0.5), c: any = floor(p), f: any = p.sub(c)
+const smooth = (t: THREE.Texture, at: any, box: number[], dist: any, dots = 2): any => {
+  const W0 = Math.floor((box[2] - box[0]) * dots), H0 = Math.floor((box[3] - box[1]) * dots), level: any = floor(log2(max(dist.div(900 / dots), 1)).min(6)), k: any = exp2(level), size: any = vec2(floor(float(W0).div(k)), floor(float(H0).div(k))), p: any = at.clamp(0, 1).mul(size).sub(0.5), c: any = floor(p), f: any = p.sub(c)
   const get = (x: number, y: number): any => (textureLoad(t, ivec2(c.add(vec2(x, y)).clamp(vec2(0), size.sub(1))), int(level)) as any).rgb
   return mix(mix(get(0, 0), get(1, 0), f.x), mix(get(0, 1), get(1, 1), f.x), f.y)
 }
@@ -39,32 +39,46 @@ export class TerrainView {
   private frame = 0
   private terrain: Terrain
   material: THREE.MeshBasicNodeMaterial
-  constructor(terrain: Terrain, colour: THREE.Texture, habitat: THREE.Texture, forest: Forest, harbour: THREE.Texture, box: number[]) { this.terrain = terrain; this.material = this.makeMaterial(colour, habitat, forest, harbour, box) }
+  constructor(terrain: Terrain, colour: THREE.Texture, habitat: THREE.Texture, forest: Forest, harbour: THREE.Texture, box: number[], town: THREE.Texture, around: number[]) { this.terrain = terrain; this.material = this.makeMaterial(colour, habitat, forest, harbour, box, town, around) }
   get count() { return this.tiles.size }
   clear() { for (const t of this.tiles.values()) { this.group.remove(t.mesh); t.mesh.geometry.dispose() } this.tiles.clear() }
 
-  private makeMaterial(tex: THREE.Texture, habitat: THREE.Texture, forest: Forest, harbour: THREE.Texture, box: number[]) {
+  private makeMaterial(tex: THREE.Texture, habitat: THREE.Texture, forest: Forest, harbour: THREE.Texture, box: number[], town: THREE.Texture, around: number[]) {
     const m = new THREE.MeshBasicNodeMaterial()
-    const h: any = trueHeight(), w: any = positionWorld.xz.add(U.origin), dist = positionWorld.sub(cameraPosition).length()
+    const h: any = (trueHeight() as any).toVar(), w: any = positionWorld.xz.add(U.origin).toVar(), dist: any = positionWorld.sub(cameraPosition).length().toVar()
     // Satellite values are reflectance: 255 means 0.3. Bright sand is clipped there, so it is lifted to a dry-sand value.
-    const s: any = texture(tex, w.div(SIZE).add(0.5)), green = smoothstep(0.42, 0.2, s.r), refl = s.rgb.mul(0.3), white = smoothstep(0.8, 1, s.r.min(s.g))
+    const s: any = (texture(tex, w.div(SIZE).add(0.5)) as any).toVar(), green = smoothstep(0.42, 0.2, s.r), refl = s.rgb.mul(0.3), white = smoothstep(0.8, 1, s.r.min(s.g))
     const near = float(1).sub(smoothstep(300, 2500, dist))
     // Tree tops from the maps: red is height (1/8 m), green the share of ground covered.
-    const M = 2048, data = new Uint8Array(M * M * 2); for (let i = 0; i < M * M; i++) { data[i * 2] = forest.tall[i]; data[i * 2 + 1] = forest.cover[i] }
-    const tops = new THREE.DataTexture(data, M, M, THREE.RGFormat); tops.minFilter = THREE.LinearMipmapLinearFilter; tops.magFilter = THREE.LinearFilter; tops.generateMipmaps = true; tops.needsUpdate = true
-    const n1 = mx_noise_float(w.div(4.5)), n2 = mx_noise_float(w.div(17)), n3 = mx_noise_float(w.div(0.6))
+    const M = 2048, data = new Uint8Array(M * M * 2); for (let i = 0; i < M * M; i++) { data[i * 2] = forest.tall[i]; if (forest.inTown((i % M) >> 4, Math.floor(i / M) >> 4) && forest.cover[i] < 150) data[i * 2] = 0; data[i * 2 + 1] = forest.cover[i] }
+    const tops = new THREE.DataTexture(data, M, M, THREE.RGFormat); tops.minFilter = THREE.LinearMipmapLinearFilter; tops.magFilter = THREE.LinearFilter; tops.generateMipmaps = true; tops.needsUpdate = true; const crowns: any = (texture(tops, w.div(SIZE).add(0.5)) as any).g.toVar()
     const drySand = vec3(0.56, 0.49, 0.38), wetSand = vec3(0.36, 0.31, 0.23), mud = vec3(0.13, 0.12, 0.085)
     // Pixels that still show sea at beach height are shoreline mismatches: use sand there.
+    const dry = (n1: any, n2: any, n3: any): any => {
     const sea = smoothstep(0.95, 1.25, s.b.div(s.r.add(0.02))).mul(float(1).sub(smoothstep(1.5, 4, h)))
-    const under: any = (texture(tops, w.div(SIZE).add(0.5)) as any).g.mul(U.trees).mul(float(1).sub(smoothstep(500, FAR, dist)))          // leaf litter in the shade of the crowns
+    const under: any = crowns.mul(U.trees).mul(float(1).sub(smoothstep(500, FAR, dist)))          // leaf litter in the shade of the crowns
     const land0 = mix(mix(refl.mul(mix(n1.mul(0.2), n1.mul(0.95).add(n2.mul(0.5)), green).mul(near).add(1)), drySand, white.max(sea)), vec3(0.4), U.colour.oneMinus()), land1 = mix(land0, (vec3(0.1, 0.075, 0.048) as any).mul(n1.mul(0.35).add(mx_noise_float(w.div(0.09)).mul(0.5)).add(n3.mul(0.35)).add(1)), under.mul(0.85)) as any
-    const spots = smoothstep(0.05, 0.4, mx_noise_float(w.div(1.1)).mul(0.6).add(mx_noise_float(w.div(0.37)).mul(0.45))), wild = land1.mul(mix(float(1), mix(float(0.34), float(0.26).add(spots.mul(0.85)), smoothstep(120, 30, dist)), under)) as any,       // the harbour's own ground is painted from the map: roads, car parks, grass and yards
-      hq: any = w.sub(vec2(box[0], box[1])).div(vec2(box[2] - box[0], box[3] - box[1])), he: any = hq.sub(0.5).abs(), made: any = smoothstep(0.5, 0.46, he.x.max(he.y)), land = mix(wild, smooth(harbour, hq, box, dist).mul(n3.mul(0.12).add(1)).mul(mx_noise_float(w.div(0.11)).mul(0.3).add(mx_noise_float(w.div(0.035)).mul(0.35)).mul(smoothstep(25, 3, dist)).add(1)), made) as any       // sun that gets through the crowns
+    const spots = smoothstep(0.05, 0.4, mx_noise_float(w.div(1.1)).mul(0.6).add(mx_noise_float(w.div(0.37)).mul(0.45))), wild = land1.mul(mix(float(1), mix(float(0.34), float(0.26).add(spots.mul(0.85)), smoothstep(120, 30, dist)), under)) as any
+    // Redcliffe's ground is painted from the map as well, a metre and a half to a dot.
+    const known: any = wild.toVar(), tq: any = w.sub(vec2(around[0], around[1])).div(vec2(around[2] - around[0], around[3] - around[1])), te: any = tq.sub(0.5).abs(), city: any = smoothstep(0.5, 0.47, te.x.max(te.y)); If(city.greaterThan(0).and(U.colour.greaterThan(0)), () => { known.assign(mix(known, smooth(town, tq, around, dist, 1 / 1.5).mul(mix(float(1), n1.mul(0.1).add(n3.mul(0.14)).add(1).add(mx_noise_float(w.div(0.11)).mul(0.3).add(mx_noise_float(w.div(0.035)).mul(0.35)).mul(smoothstep(25, 3, dist))), near)), city)) })
+    const       // the harbour's own ground is painted from the map: roads, car parks, grass and yards
+      hq: any = w.sub(vec2(box[0], box[1])).div(vec2(box[2] - box[0], box[3] - box[1])), he: any = hq.sub(0.5).abs(), made: any = smoothstep(0.5, 0.46, he.x.max(he.y)), land = mix(known, smooth(harbour, hq, box, dist).mul(n3.mul(0.12).add(1)).mul(mx_noise_float(w.div(0.11)).mul(0.3).add(mx_noise_float(w.div(0.035)).mul(0.35)).mul(smoothstep(25, 3, dist)).add(1)), made) as any       // sun that gets through the crowns
+    return land }
     // Sea floor from the habitat maps: how much is seagrass, reef and mud. Near the eye the cover is broken into patches; the amount is measured, the patch shapes are invented.
+    const wet = (n1: any, n2: any, n3: any): any => {
     const even = (n: any): any => smoothstep(-0.55, 0.55, n), { weed, rock, mud: muddy } = growth(habitat, w, dist)
     const grass = (vec3(0.045, 0.062, 0.026) as any).mul(n3.mul(0.5).add(1)), reef = mix(vec3(0.07, 0.065, 0.04), vec3(0.15, 0.13, 0.09), even(n3)) as any
     const bare = mix(wetSand, mud, muddy).mul(n1.mul(0.1).add(n2.mul(0.12)).add(1)), bed = mix(mix(bare, reef, rock.mul(U.floor)), grass, weed.mul(U.floor)) as any
-    const paint = mix(bed, land, smoothstep(-0.5, 0.7, h)).mul(n3.mul(0.1).mul(float(1).sub(smoothstep(4, 40, dist))).add(1)).max(0.005)
+    return bed }
+    // Each is worked out only where it shows: the land above the lowest beach, the floor below the highest, and nothing where the water over it lets less than 1 part in 400 of the light down and back.
+    const paint: any = (Fn(() => {
+      const out: any = vec3(0.1).toVar(), k: any = smoothstep(-0.5, 0.7, h).toVar(), kd: any = waterAt(positionWorld.xz).kd, least: any = kd.x.min(kd.y).min(kd.z), lost: any = max((U.tide as any).sub(h).sub(0.5), 0).mul(least).mul(U.water).mul(2)
+      If(lost.lessThan(6).or(U.under.add(U.close).greaterThan(0.5)).or(U.depths.greaterThan(0)), () => {
+        const n1: any = (mx_noise_float(w.div(4.5)) as any).toVar(), n2: any = (mx_noise_float(w.div(17)) as any).toVar(), n3: any = (mx_noise_float(w.div(0.6)) as any).toVar()
+        If(k.lessThan(1), () => { out.assign(wet(n1, n2, n3)) }); If(k.greaterThan(0), () => { out.assign(mix(out, dry(n1, n2, n3), k)) })
+        out.assign(out.mul(n3.mul(0.1).mul(float(1).sub(smoothstep(4, 40, dist))).add(1)).max(0.005))
+      }); return out
+    }) as any)()
     const far: any = modelWorldMatrix.mul(vec4(positionLocal, 1)), away = far.xyz.sub(cameraPosition).length(), jag: any = mx_noise_float(far.xz.add(U.origin).div(31)).mul(0.5).add(0.85)
     const lift = (texture(tops, far.xz.add(U.origin).div(SIZE).add(0.5)) as any).level(log2(away.div(1500).max(1))).r.mul(255 / 8).mul(jag).mul(smoothstep(FAR - 250, FAR + 350, away)).mul(U.trees)
     m.positionNode = (curved() as any).add(vec3(0, lift, 0)); m.vertexNode = behindWater()
@@ -72,8 +86,8 @@ export class TerrainView {
     const d = h.negate(), ramp = mix(mix(mix(vec3(0.75, 0.62, 0.34), vec3(0.2, 0.55, 0.42), smoothstep(0, 6, d)), vec3(0.06, 0.3, 0.55), smoothstep(6, 16, d)), vec3(0.09, 0.05, 0.3), smoothstep(16, 32, d)) as any
     const f = d.div(5), line = smoothstep(0, 1.3, f.sub(0.5).fract().sub(0.5).abs().div(fwidth(f).max(1e-5)))
     const lit = smoothstep(0.93, 1, dot(normalWorld, normalize(vec3(-0.35, 1, -0.25)))).mul(0.5).add(0.5)
-    const survey = ramp.mul(lit).mul(line.mul(0.45).add(0.55))
-    m.outputNode = mix(finish(h)(litBy(paint, normalize(normalWorld), float(1)).add(lampLight(paint, w))), vec4(survey, 1), U.depths.mul(smoothstep(0.3, 0, h)))
+    const survey = ramp.mul(lit).mul(line.mul(0.45).add(0.55)).mul((U.sunlight as any).mul(U.mean).mul(max(U.sun.y, 0)).add(U.open).dot(vec3(0.2126, 0.7152, 0.0722)).div(Math.PI))        // as bright as painted ground in the light of the moment, without cloud shadows
+    m.outputNode = mix(finish(h)(litBy(paint, normalize(normalWorld), float(1)).add(lampLight(paint, w)).add(shared.few ? vec3(0) : townLight(paint, w))), vec4(survey, 1), U.depths.mul(smoothstep(0.3, 0, h)))
     return m
   }
   private build(level: number, i: number, j: number): Tile {
@@ -92,7 +106,7 @@ export class TerrainView {
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setIndex(this.index)
     // Room for the bending of the sea, so far tiles are not culled by mistake.
-    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, (lo + hi) / 2 - 40, 0), Math.hypot(size * 0.7072, (hi - lo) / 2 + 60))
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, (lo + hi) / 2 - 40, 0), Math.hypot(size * 0.7072, (hi - lo) / 2 + 60)); geo.userData = { top: hi, wide: size * 0.7072 }
     const mesh = new THREE.Mesh(geo, this.material); mesh.matrixAutoUpdate = false
     this.group.add(mesh)
     return { mesh, x: cx, z: cz, used: 0 }

@@ -1,4 +1,4 @@
-"""Scarborough Boat Harbour from OpenStreetMap (ODbL): the shoreline, pontoons, buildings, roads and car parks where the map has them. Runs after build_terrain.py and build_channel.py.
+"""Scarborough Boat Harbour from OpenStreetMap (ODbL): the shoreline, pontoons, buildings, roads and car parks where the map has them. Runs after build_terrain.py, build_channel.py and build_redcliffe.py, whose ground it is set into.
 Writes public/data/harbour.json (what to build), harbour.bin (ground every 2 m), harbour-ground.jpg (what the ground looks like from above) and evens the 25 m grid out to match.
 Measured (as mapped): shoreline, piers, buildings' outlines, slipways, lamps on streets, entrance lights, number of berths. Estimated: depths, heights, slopes, each finger berth and who lies in it."""
 import json,sys,math,random; sys.path.insert(0,'tools')
@@ -21,9 +21,9 @@ cv2.fillPoly(big:=np.zeros((int(Z1-Z0+400),int(X1-X0+400)),np.uint8),[toB(land)]
 D=cv2.distanceTransform(big,cv2.DIST_L2,5)-cv2.distanceTransform(1-big,cv2.DIST_L2,5)            # metres inland, negative out on the water
 def dist(x,z): return cv2.remap(D.astype(np.float32),np.float32([[x-X0+200]]),np.float32([[z-Z0+200]]),cv2.INTER_LINEAR)[0,0]
 zz,xx=np.mgrid[0:NZ,0:NX]; gx,gz=xx*C+X0,zz*C+Z0; d=cv2.remap(D.astype(np.float32),(gx-X0+200).astype(np.float32),(gz-Z0+200).astype(np.float32),cv2.INTER_LINEAR)
-p='public/data/heights.bin'; keep='data/work/heights-before-harbour.bin'
-import os,shutil
-if not os.path.exists(keep): shutil.copy(p,keep)
+p='public/data/heights.bin'; keep='data/work/heights-before-harbour.bin'          # written by build_redcliffe.py
+import os
+import build_redcliffe as town
 H=np.fromfile(keep,'<u2').reshape(2049,2049)/100-100; H=H.astype(np.float32)
 # The 30 m survey puts 3 to 5 m of water right against the rock wall, which is the blur of so coarse a grid. The user, who sailed from here, knows it as very shallow, drying further east.
 # So the seabed rises to the wall: how much water at its foot, and how fast it deepens, are estimated to fit that. Never deeper than the survey, only shallower.
@@ -33,6 +33,9 @@ jj,ii=np.mgrid[int((-2300+25600)/25):int((-500+25600)/25),int((-14400+25600)/25)
 part=H[jj,ii]; sea=part<0.3; part=np.where(sea,np.maximum(part,shoal(cx,cz)),part)
 o=off(WAY,cx,cz); part=np.where(sea&(o<110),np.maximum(part,CHANNEL-np.clip((-1540-cz)/250,0,1)*.9),part); part=np.where(o<30,np.minimum(part,CHANNEL),part); H[jj,ii]=part
 old=cv2.remap(H,((gx+25600)/25).astype(np.float32),((gz+25600)/25).astype(np.float32),cv2.INTER_CUBIC)
+# The peninsula's own finer ground gets the same shoal and channel, and the harbour is set into that.
+T=np.load('data/work/redcliffe-grid.npy'); tj,ti=np.mgrid[0:600,900:1500]; tx,tz=ti*town.C+town.X0,tj*town.C+town.Z0; q=T[tj,ti]; ease=np.clip(np.minimum.reduce([tx-tx.min(),tx.max()-tx,tz.max()-tz])/90,0,1); s_=q<0.05; v=np.where(s_&(tz<-500),np.maximum(q,shoal(tx,tz)),q); o=off(WAY,tx,tz); v=np.where(s_&(o<110),np.maximum(v,CHANNEL-np.clip((-1540-tz)/250,0,1)*.9),v); v=np.where((o<30),np.minimum(v,CHANNEL),v); T[tj,ti]=(q+(v-q)*ease).astype(np.float32)
+old=cv2.remap(T,((gx-town.X0)/town.C).astype(np.float32),((gz-town.Z0)/town.C).astype(np.float32),cv2.INTER_LINEAR)
 basin=np.zeros((NZ,NX),np.uint8); poly=np.concatenate([way[655519361][0][-60:],way[655519360][0]]); 
 B=np.array([[-13725,-955],[-13345,-1100],[-13310,-1100],[-13095,-1045],[-13090,-1000],[-13200,-890],[-13290,-790],[-13460,-690],[-13530,-740],[-13640,-920]]); cv2.fillPoly(basin,[np.round((B-[X0,Z0])/C*16).astype(np.int32)],1,shift=4)
 chan=np.clip(1-(off(WAY,gx,gz)-17)/10,0,1)       # the dredged way in, 34 m across its floor
@@ -52,7 +55,7 @@ np.round((h+100)*100).astype('<u2').tofile('public/data/harbour.bin')
 G=H.copy(); soft=cv2.blur(h,(9,9))
 for j in range(math.ceil((Z0+25600)/25),math.floor((Z1+25600)/25)+1):
     for i in range(math.ceil((X0+25600)/25),math.floor((X1+25600)/25)+1): G[j,i]=soft[int(round((j*25-25600-Z0)/C)),int(round((i*25-25600-X0)/C))]
-np.round((G+100)*100).astype('<u2').tofile(p)
+np.round((G+100)*100).astype('<u2').tofile(p); town.pack(T)
 # ---- Pontoons and berths. Occupied water is kept on a half-metre grid so that nothing overlaps.
 O=2; occ=np.zeros((int((Z1-Z0)*O),int((X1-X0)*O)),np.uint8); toO=lambda p:np.round((np.asarray(p)-[X0,Z0])*O*16).astype(np.int32)
 piers=[]; areas=[]; fingers=[]; boats=[]; piles=[]; berths={}

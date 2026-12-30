@@ -1,7 +1,7 @@
 // Falling rain near the eye: thin streaks in a box that wraps round it. Further off, rain is only the light it takes from the view (haze() in shared.ts).
 import * as THREE from 'three/webgpu'
-import { attribute, uniform, varying, vec3, vec4, float, cameraPosition, cross, normalize, max, fract, smoothstep } from 'three/tsl'
-import { U } from './shared.ts'
+import { attribute, uniform, varying, vec3, vec4, float, cameraPosition, cross, normalize, max, fract, smoothstep, step } from 'three/tsl'
+import { U, shared } from './shared.ts'
 type N = any
 const MOST = 5000, BOX = [15, 9, 15]
 export class Rain {
@@ -13,7 +13,9 @@ export class Rain {
     const side = normalize(cross(way as N, normalize(here) as N)) as N, wide = max(float(0.0007), d.mul(0.0005)) as N, m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide })
     // The eye sees a drop drawn out over about a fortieth of a second.
     m.positionNode = (cameraPosition as N).add(here).add(side.mul(p.x).mul(wide)).add(this.fall.mul(p.y.div(40)))
-    m.outputNode = vec4((U.veil as N).mul(1.5), varying(float(0.0007).div(wide).mul(0.42).mul(smoothstep(0.5, 1.6, d)).mul(smoothstep(7.4, 5, d))) as N)
+    // None falls inside her wheelhouse: both ends of a streak and its middle are looked at.
+    const top = vec3(here.x, (cameraPosition as N).y.add(here.y), here.z) as N, dry = (shared.boat ? varying([0, 0.5, 1].map(k => shared.boat!.indoors(top.add(this.fall.mul(k / 40)))).reduce((a: N, b: N) => max(a, b))) : float(0)) as N
+    m.outputNode = vec4((U.veil as N).mul(1.5), varying(float(0.0007).div(wide).mul(0.42).mul(smoothstep(0.5, 1.6, d)).mul(smoothstep(7.4, 5, d))).mul(step(dry as any, 0.5)) as N)
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 9
   }
   private gone = [0, 0, 0]

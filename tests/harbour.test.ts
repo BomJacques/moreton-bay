@@ -2,12 +2,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
 import { Vessel, STEP } from '../src/sim/vessel.ts'
 import { KETCH } from '../src/sim/ketch.ts'
 import { Terrain } from '../src/sim/terrain.ts'
+import { Town } from '../src/sim/town.ts'
 import { planeLevel } from '../src/sim/tide.ts'
 const u16 = (f: string) => { const b = readFileSync(f); return new Uint16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)) }
 const T = new Terrain(u16('public/data/heights.bin')), box = JSON.parse(readFileSync('public/data/harbour.json', 'utf8')).box; T.patch = { box, heights: u16('public/data/harbour.bin') }
+{ const plan = JSON.parse(readFileSync('public/data/redcliffe.json', 'utf8')); T.town = { box: plan.box, heights: new Town(gunzipSync(readFileSync('public/data/redcliffe.dat')), plan.box).heights } }
 const low = planeLevel('LAT', -13700), springs = planeLevel('MLWS', -13700)
 type P = [number, number]
 /** Motors along a line of points. Says how far she got, where she ended and the least water under her keel. */

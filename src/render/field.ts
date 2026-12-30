@@ -64,10 +64,12 @@ export class Field {
   heap = (p: N, size: N): N => { const q = vec2(p.dot(this.laceX), p.dot(this.laceY)).add(this.laceAt) as N, at = (m: number, a: number): N => (texture(this.gusts, q.div(m).add(a)) as N).level(log2(float(size).mul(GN / m).max(1))).r.abs(); return at(1.5, 0.37).mul(0.5).add(at(0.5, 0.71).mul(0.5)).mul(1.5).clamp(0, 1).oneMinus() }
   /** One patch of waves read twice, far apart, in shares that wander from place to place: see MIX. The two patches of ripples, 11 and 2 m, are read once: they are too small to show as a pattern once the larger waves carry them, and reading them twice cost 60 fps at Redcliffe. */
   private turns: N[][]
-  two = (get: (uv: N) => N, p: N, c: number): N => {
-    const L = this.w.bands[c].L, uv = this.uv(p, c); if (c > 1) return get(uv); let t: N = float(0); MIX.ways.forEach(([a, b], i) => { t = t.add(sin(p.x.mul(a / L).add(p.y.mul(b / L)).add(this.turns[c][i]))) }); t = t.mul(MIX.size)
-    return get(uv).mul(cos(t)).add(get(uv.add(vec2(...MIX.shift as [number, number]))).mul(sin(t)))
+  two = (get: (uv: N) => N, p: N, c: number, share?: N): N => {
+    const uv = this.uv(p, c); if (c > 1) return get(uv); const k = share ?? this.shares(p, c)
+    return get(uv).mul(k.x).add(get(uv.add(vec2(...MIX.shift as [number, number]))).mul(k.y))
   }
+  /** The shares of the two readings at a place. */
+  shares = (p: N, c: number): N => { const L = this.w.bands[c].L; let t: N = float(0); MIX.ways.forEach(([a, b], i) => { t = t.add(sin(p.x.mul(a / L).add(p.y.mul(b / L)).add(this.turns[c][i]))) }); t = t.mul(MIX.size).toVar(); return vec2(cos(t), sin(t)) }
   lod = (size: N, c: number): N => log2(float(size).div(this.texel[c])).max(0)
   /** Height of the long waves alone, without the simulated water: what drives it from outside. */
   far = (p: N): N => { const cm = this.calm(p), get = (q: N): N => { let m: N = vec3(0); for (let c = 0; c < 2; c++) m = m.add(this.two((v: N) => this.w.move(c, v).level(this.lod(0.5, c)).xyz, q, c)); return m.mul(cm) }; const own = get(p.sub(get(p).xz)).y.add(this.trains ? this.trains.at(p, float(0.5)).x : 0) as N; return this.wake ? own.add(this.wake.wavesAt(p).x) : own }
@@ -77,16 +79,13 @@ export class Field {
   depth = (p: N, size: N): N => { const d = max(U.tide.sub(this.bed(p)), 0); if (!this.close) return d; const s = this.close.read(p, size); return mix(d, s.w, s.z) }
   /** Where the water starting at p has moved to, for detail of about this size in metres. */
   move = (p: N, size: N, bands = 3, cm: N = this.calm(p)): N => {
-    const rp = bands > 2 ? this.ripple(p).mul(this.ripples) : 0; let m: N = vec3(0)
-    for (let c = 0; c < bands; c++) m = m.add(this.two((v: N) => this.w.move(c, v).level(this.lod(size, c)).xyz, p, c).mul(c < 2 ? cm : rp)); if (!this.close) return this.trains ? m.add(vec3(0, this.trains.at(p, size).x, 0)) : m
-    if (bands > 2 && this.wake) m = m.add(vec3(0, this.lifted(p), 0))
-    if (this.trains) m = m.add(vec3(0, this.trains.at(p, size).x.mul(bands > 2 ? this.close.read(p, 0.3).z.oneMinus() : 1), 0))
-    const s = this.close.read(p, size); return bands > 2 ? this.blend(m, s, p, size, cm) : vec3(m.x.mul(s.z.oneMinus()), mix(m.y, s.x, s.z), m.z.mul(s.z.oneMinus()))
+    const read = (c: number): N => this.two((v: N) => this.w.move(c, v).level(this.lod(size, c)).xyz, p, c), big = read(0).add(read(1)).mul(cm).toVar() as N; let small: N = vec3(0)
+    if (bands > 2) { const rp = this.ripple(p).mul(this.ripples).toVar(); for (let c = 2; c < bands; c++) small = small.add(read(c).mul(rp)) }
+    const passing = this.trains ? vec3(0, this.trains.at(p, size).x, 0) : vec3(0); if (!this.close) return big.add(small).add(passing)
+    // Simulated water takes the place of the long waves only; the ripples stay on top of it.
+    const s = this.close.read(p, size).toVar() as N, k = bands > 2 ? this.close.read(p, 0.3).z.oneMinus().toVar() as N : null; if (!k) { const m = big.add(small).add(passing); return vec3(m.x.mul(s.z.oneMinus()), mix(m.y, s.x, s.z), m.z.mul(s.z.oneMinus())) }
+    return big.mul(s.z.oneMinus()).add(small).add(passing.mul(k)).add(vec3(0, s.x.mul(s.z).add(this.wake ? this.wake.wavesAt(p).x.mul(k) : 0), 0))
   }
-  /** Simulated water takes the place of the long waves only; the ripples stay on top of it. */
-  private blend(m: N, s: N, p: N, size: N, cm: N): N { let big: N = vec3(0); for (let c = 0; c < 2; c++) big = big.add(this.two((v: N) => this.w.move(c, v).level(this.lod(size, c)).xyz, p, c).mul(cm)); return m.sub(big.mul(s.z)).add(vec3(0, s.x.mul(s.z), 0)) }
-  /** What the boat adds to the height, where the flowing water near the eye does not already hold it. Inside the hull the water is sunk out of sight. */
-  private lifted = (p: N): N => { const k = this.wake!.wavesAt(p).toVar() as N; return k.x.mul(this.close ? this.close.read(p, 0.3).z.oneMinus() : 1) }
   slope = (p: N, size: N, bands = 3, cm: N = this.calm(p)): N => {
     const rp = bands > 2 ? this.ripple(p).mul(this.ripples) : 0; let s: N = vec2(0)
     for (let c = 0; c < bands; c++) s = s.add(this.two((v: N) => this.w.slope(c, v).level(this.lod(size, c)).xy, p, c).mul(c < 2 ? (this.close ? cm.mul(this.close.read(p, size).z.oneMinus()) : cm) : rp)); if (!this.close) return s

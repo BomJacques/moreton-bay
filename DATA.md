@@ -188,6 +188,26 @@ Built by `tools/build_harbour.py` from an extract of OpenStreetMap fetched on 28
 
 Planned works are in the state's [draft master plan, June 2024](https://tmr.qld.gov.au/_/media/projects/s/scarborough-boat-harbour/scarborough-boat-harbour-revised-draft-master-plan.pdf?sc_lang=en). None of them is drawn.
 
+## Redcliffe: ground, city and lamps (30 December 2026)
+Built by `tools/build_redcliffe.py`; shown and described in `docs/redcliffe.md`. Box: 5.3 km by 9.6 km, ground every 3 m, metres from mean sea level.
+
+| What | Label | Source, date and licence |
+|---|---|---|
+| Heights of the land | **measured**, laser survey from the air, May to June 2023, sampled every 2 m, AHD taken as mean sea level | [Queensland elevation service](https://spatial-img.information.qld.gov.au/arcgis/rest/services/Elevation/DEM_TimeSeries_AllUsers/ImageServer), Moreton Bay 2023, © State of Queensland, **CC BY-NC: not for sale** |
+| Depths close to the shore | **modelled** from satellite pictures, 2022 to 2023 | Queensland near-shore satellite depths, © State of Queensland, **CC BY-NC** |
+| Canal depths | **estimated** | none found |
+| Streets, parks, jetties, sea walls, bridges, lamps, some buildings | as mapped by volunteers | OpenStreetMap, copy of 29 December 2026, © OpenStreetMap contributors, ODbL 1.0: credit, and share changes to the data |
+| Outlines of the other houses | traced by computer from pictures taken from above | [Microsoft building footprints](https://github.com/microsoft/globalmlbuildingfootprints), release of 3 February 2026, CDLA Permissive 2.0 |
+| Heights of buildings | mapped for 19 of the 1117 larger ones, otherwise **estimated** from kind and size | as above |
+| Street lamps | mapped where the map has them, otherwise **estimated** along the street | OpenStreetMap |
+| Roof shapes, colours, windows, yards, which rooms are lit | **invented** | |
+
+**Redcliffe Jetty** is put together from its mapped paths, fences and shelter; its height and piles are **estimated**. It is the third there, opened on 27 November 1999 ([Moreton Daily](https://www.moretondaily.com.au/news/the-redcliffe-jetty-history)).
+
+**Where survey and memory differ.** The satellite depths put the marked channel at Scarborough at 2.4 to 2.8 m below mean sea level. The user remembers about 1.8 m of water there at low tide, perhaps dredged since. The user's figure is used (3.0 m below mean sea level). Outside the harbour's rock wall the two agree: shallower to the east, and dry at low tide near the wall's end.
+
+**Weak spots.** The mapped lamps reach 57% of residential streets and 77 to 100% of main roads, before filling in. Newport's newest streets have no houses yet in either source. Off the end of the jetty the satellite gives under 1 m of water at mean sea level, which looks too little for the ferries that use it.
+
 ## Local knowledge from the user (28 December 2026)
 - **Channel between the wrecks and the beach: about 45 ft (13.7 m) at its deepest.** The survey grid gave 8 to 9 m there, because 30 m cells smooth out so narrow a channel. `tools/build_channel.py` deepens the grid to 13.7 m, taken as below mean sea level. The shape is the survey's, the depth is **local knowledge**, not a survey.
 - **The bottom cannot be seen at that depth.** Checked against our water: see `docs/milestone-c2.md`.
@@ -234,5 +254,5 @@ Planned works are in the state's [draft master plan, June 2024](https://tmr.qld.
 5. **Spectral absorption and scattering** measurements for the bay were not found in open form. Values would be *estimated* from Secchi depth, turbidity and chlorophyll.
 6. **Wind**: only December means at Brisbane Aero so far (see weather, milestone d2), read from search extracts. Station records on the bay need fetching by hand. No cloud base heights were found.
 7. **Sand waves** up to 0.24 m high are *invented* below 0.8 m depth, with an off switch. 30 m survey cells cannot show them.
-8. **Buildings** are missing, except round Scarborough harbour. The harbour's depths are remembered or estimated: the official chart (AU5236P2) or a survey by the state would settle them.
+8. **Buildings** stand only on the Redcliffe peninsula, and nearly all their heights are estimated; the shores beyond it are bare. The harbour's depths are remembered or estimated: the official chart (AU5236P2) or a survey by the state would settle them.
 9. **Seabed type** (sand, mud, seagrass) has not been researched yet.

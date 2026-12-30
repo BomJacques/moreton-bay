@@ -22,7 +22,7 @@
 | Scarborough, aboard, seen from astern | 44 | 23.2 ms |
 | Mid-bay at the rod, line out | 40 | 25.0 ms |
 
-**Aboard misses the 60 a second (16.7 ms) asked for.** Fishing is not the cause: the version before it takes 24.4 ms mid-bay, aboard. Earlier figures of about 60 were taken with nobody aboard. Of the cost aboard, mirroring takes 1.6 ms, light patterns 0.6 and clouds 0.6; hiding the boat itself saves nothing. The rest is still to be found, in milestone (g).
+**When fishing was built, aboard missed the 60 a second (16.7 ms) asked for,** at 23 to 25 ms. Fishing was not the cause. Fixed in 0.3.2: see `speed.md`.
 
 ## WebGL2 fallback
 Since at least 0.2.0 it drew the sea, land and boat black: three materials read 17 to 19 textures where 16 are allowed. It now leaves out the moving light patterns and draws everything again, 66 frames a second at view 9 with nobody aboard. Starting takes about 40 seconds there, each time, against 12 to 13.

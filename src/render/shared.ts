@@ -1,6 +1,6 @@
 // Light, air and stand-in water optics that every material shares. The sky and air come from tables made by sim/atmosphere.ts.
 import * as THREE from 'three/webgpu'
-import { uniform, vec2, vec3, vec4, float, texture, texture3D, positionWorld, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, modelViewMatrix, modelWorldMatrix, positionLocal, positionGeometry, mix, smoothstep, exp, sqrt, min, max, log, dot, normalize, clamp, select, varying, acos, asin, sign, refract, step, screenCoordinate, interleavedGradientNoise, atan, sin, cos, floor, mx_noise_float } from 'three/tsl'
+import { Fn, If, ivec2, textureLoad, uniform, vec2, vec3, vec4, float, texture, texture3D, positionWorld, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, modelViewMatrix, modelWorldMatrix, positionLocal, positionGeometry, mix, smoothstep, exp, sqrt, min, max, log, dot, normalize, clamp, select, varying, acos, asin, sign, refract, step, screenCoordinate, interleavedGradientNoise, atan, sin, cos, floor, mx_noise_float } from 'three/tsl'
 import { SIGHT_RADIUS } from '../sim/geo.ts'
 import { SIZE } from '../sim/terrain.ts'
 import { COLS, ROWS, SILT_LOW, SILT_HIGH, waterTable } from '../sim/water.ts'
@@ -46,6 +46,8 @@ export const behindWater = (raw: N = positionGeometry, level: N = U.tide): N => 
   const w: N = modelWorldMatrix.mul(vec4(raw, 1)), m: N = cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(w.x, (U.plane as N).mul(2).sub(w.y).sub(drop(w.xz.sub(cameraPosition.xz))), w.z, 1))
   return (select as N)(U.flip.greaterThan(0.5), vec4(m.x, m.y, (select as N)(w.y.lessThan((U.plane as N).sub(0.02)), m.z.mul(1e-3), m.z), m.w), vec4(c.x, c.y, c.z.div(deepBy.mul(2).add(1)), c.w))
 }
+/** The same two steps for things that are never under water, houses and trees: no bent rays to follow, so far less work. */
+export const onLand = (raw: N): { at: N; clip: N } => { const w = (modelWorldMatrix.mul(vec4(raw, 1)) as N).xyz as N, low = drop(w.xz.sub(cameraPosition.xz)) as N; return { at: (raw as N).sub(vec3(0, low, 0)), clip: cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(w.x, (select as N)(U.flip.greaterThan(0.5), (U.plane as N).mul(2).sub(w.y), w.y).sub(low), w.z, 1)) } }
 /** Height above mean sea level before bending. positionLocal is already bent by the time this runs, so use the raw geometry. */
 export const trueHeight = (raw: N = positionGeometry): N => varying((modelWorldMatrix.mul(vec4(raw, 1)) as N).y)
 /** Sun and sky on something with this colour, facing n. shade: 1 in the open, 0 deep inside a crown or under a rock. */
@@ -79,6 +81,8 @@ for (const t of [skyTex, airTex]) { t.minFilter = t.magFilter = THREE.LinearFilt
 let physics: Atmosphere | undefined, thickAir = 1
 const MIE = [AIR.mieScatter, AIR.mieExtinct]
 /** More or less salt and moisture in the air than on a clear day. */
+/** How far off a thing still shows through the haze, metres: beyond this under 2% of its contrast is left. */
+export const clearTo = () => 3900 / (MIE[1] * thickAir)
 export function setHaze(h: number) { if (h === thickAir) return; thickAir = h; AIR.mieScatter = MIE[0] * h; AIR.mieExtinct = MIE[1] * h; U.mie.value = h; if (physics) physics = new Atmosphere() }
 /** Daylight white balance, as a camera has it: a white thing under a 45 degree sun comes out white. */
 const white = [1, 1, 1]
@@ -174,13 +178,30 @@ const spumeThrough = (y: N, km: N, drift: N): N => { const a = cameraPosition.y.
 export const spumeOver = (c: N, dir: N): N => (mix as N)(spumeLight(dir), c, exp((U.spume as N).mul(U.spumeTop).div(1000).mul(exp(cameraPosition.y.sub(U.tide).max(0).div(U.spumeTop).negate())).div(dir.y.max(0).add((U.spumeTop as N).div(30000))).negate()))
 /** Light from the harbour's lamps on what lies near them: a map of the harbour, one dot a metre. */
 export const lamps: { map: THREE.DataTexture; box: N } = { map: new THREE.DataTexture(new Uint8Array(880 * 780), 880, 780, THREE.RedFormat), box: uniform(new THREE.Vector4(-13860, -1300, 880, 780)) }
+/** The same for the streets of Redcliffe: a point every 3 m, warm light in red and white in green. Costs nothing by day. */
+export const townLamps: { map: THREE.DataTexture; box: N } = { map: new THREE.DataTexture(new Uint8Array(2), 1, 1, THREE.RGFormat), box: uniform(new THREE.Vector4(0, 0, 1, 1)) }
+townLamps.map.minFilter = townLamps.map.magFilter = THREE.NearestFilter
+export const townLight = (albedo: N, xz: N): N => (Fn(() => {
+  const out = vec3(0).toVar() as N, q = xz.sub(townLamps.box.xy) as N, size = townLamps.box.zw as N
+  If(U.lamps.greaterThan(0).and(q.x.greaterThan(0)).and(q.y.greaterThan(0)).and(q.x.lessThan(size.x)).and(q.y.lessThan(size.y)), () => {
+    const p = q.div(3) as N, i = floor(p) as N, f = p.sub(i) as N, at = (x: number, y: number): N => (textureLoad(townLamps.map, ivec2(i.add(vec2(x, y)))) as N).rg, s = mix(mix(at(0, 0), at(1, 0), f.x), mix(at(0, 1), at(1, 1), f.x), f.y) as N, e = s.mul(s) as N
+    out.assign(albedo.mul(vec3(1, 0.56, 0.2).mul(e.x).add(vec3(1, 0.9, 0.74).mul(e.y))).mul(U.lamps).mul(1.3))
+  }); return out
+}) as N)()
 export const lampLight = (albedo: N, xz: N): N => { const q = xz.sub(lamps.box.xy) as N, size = lamps.box.zw as N, inside = step(1, q.x).mul(step(1, q.y)).mul(step(q.x, size.x.sub(1))).mul(step(q.y, size.y.sub(1))) as N, s = byHand(lamps.map, q.div(size), 880, 780).r as N; return albedo.mul(vec3(1, 0.72, 0.42)).mul(s.mul(s)).mul(inside).mul(U.lamps) }
 /** What the air, rain and any cloud below the eye take away and add between the eye and this point. */
 export const haze = (c: N): N => {
   const v: N = positionWorld.sub(cameraPosition), l = v.length(), dir = v.div(l), km = l.div(1000)
-  let tau: N = float(0), lit: N = float(0); for (let i = 0; i < 6; i++) { const a = (i + 0.5) / 6, g = groundAt(cameraPosition.xz.add(v.xz.mul(a * a))).toVar() as N; tau = tau.add(g.y.max(0).pow(0.63).mul(a * 2 / 6)); lit = lit.add(g.x.mul(a * 2 / 6)) }
+  // Rain and sunlight along the way. The map of them has cells of hundreds of metres, so one reading does for anything near.
+  const way = (Fn(() => {
+    const o = vec2(0).toVar() as N, g = (a: number): N => groundAt(cameraPosition.xz.add(v.xz.mul(a))).toVar() as N
+    If(l.lessThan(300), () => { const m = g(0.5); o.assign(vec2(m.y.max(0).pow(0.63), m.x)) }).Else(() => { for (let i = 0; i < 6; i++) { const a = (i + 0.5) / 6, m = g(a * a); o.addAssign(vec2(m.y.max(0).pow(0.63), m.x).mul(a * 2 / 6)) } })
+    return o
+  }) as N)().toVar() as N, tau = way.x as N, lit = way.y as N
   const clear = (mix as N)(c, c.mul(airThrough(cameraPosition.y, positionWorld.y, km)).add(airBetween(dir, km, lit)), U.air)
-  const puffs = mx_noise_float(vec3(positionWorld.xz.sub(U.blown).mul(0.009), 0)).mul(0.9).add(1).max(0.15) as N, misty = (mix as N)(spumeLight(dir), clear, spumeThrough(positionWorld.y, km, puffs)) as N
+  const misty = (Fn(() => {       // spray in the air: only in a blow
+    const o = vec3(clear).toVar() as N; If(U.spume.greaterThan(0), () => { const puffs = mx_noise_float(vec3(positionWorld.xz.sub(U.blown).mul(0.009), 0)).mul(0.9).add(1).max(0.15) as N; o.assign((mix as N)(spumeLight(dir), o, spumeThrough(positionWorld.y, km, puffs))) }); return o
+  }) as N)() as N
   const rain = exp(tau.mul(km).mul(-0.365).mul(U.wet)), damp = (mix as N)(U.veil, misty, rain), veil = dome.sample(domeUV(dir)).level(0) as N      // light lost in rain: 0.365 R^0.63 per km (Atlas 1953, from memory)
   return (mix as N)(damp, damp.mul(veil.a).add(veil.rgb), U.over.mul(U.clouds).mul(step(dir.y, 0)))
 }
@@ -191,16 +212,16 @@ const table = new THREE.DataTexture(half(waterTable(), tableData), COLS, ROWS, T
 /** 0 is typical water, matched to years of Secchi readings; 1 is the clear day the satellite saw. */
 export const setClear = (t: number) => { half(waterTable(t), tableData); table.needsUpdate = true }
 /** Filled in by main.ts before any material is made. */
-export const shared: { silt: THREE.Texture; caustics: Caustics | null; line: ((near: N) => N) | null; /** Height of the drawn water, at a place in metres from the eye. */ level?: (p: N) => N; wake?: Wake; boat?: Boat; mirror?: Mirror; stirred: THREE.DataTexture } = { stirred: new THREE.DataTexture(new Uint16Array(MN * MN), MN, MN, THREE.RedFormat, THREE.HalfFloatType), silt: new THREE.Texture(), caustics: null, line: null }
+export const shared: { /** True where a surface may look into no more than 16 pictures: WebGL2. */ few?: boolean; silt: THREE.Texture; caustics: Caustics | null; line: ((near: N) => N) | null; /** Height of the drawn water, at a place in metres from the eye. */ level?: (p: N) => N; wake?: Wake; boat?: Boat; mirror?: Mirror; stirred: THREE.DataTexture } = { stirred: new THREE.DataTexture(new Uint16Array(MN * MN), MN, MN, THREE.RedFormat, THREE.HalfFloatType), silt: new THREE.Texture(), caustics: null, line: null }
 shared.stirred.minFilter = shared.stirred.magFilter = THREE.NearestFilter; shared.stirred.unpackAlignment = 1; shared.stirred.needsUpdate = true
 /** Mud lifted by waves and current, mg/L. */
 export const setStirred = (m: Float32Array) => { half(m, shared.stirred.image.data as N); shared.stirred.needsUpdate = true }
 export interface Mix { kd: N; c: N; above: N; a: N; b: N }
 /** The water at a place given in metres from the floating origin. */
-export const waterAt = (xz: N): Mix => {
+export const waterAt = (xz: N, mud?: N): Mix => {
   const q = xz.add(U.origin).div(SIZE).add(0.5), v = mix(float(0.42), (texture(shared.silt, q) as N).level(0).r, U.types) as N, col = (t: N): N => t.mul(COLS - 1).add(0.5).div(COLS), row = (t: N, k: number): N => (texture(table, vec2(t, (k + 0.5) / ROWS)) as N).level(0)
   // Stirred mud is added to what the water already holds, then looked up as the kind of water with that much silt.
-  const all = exp(row(col(v), 0).a).add((shared.wake ? byHand(shared.stirred, q, MN, MN).r : float(0)).add(shared.wake ? shared.wake.washAt(xz.sub(shared.wake.eye)).z : 0).mul(U.stir)), u = col(row(col(log(all.div(SILT_LOW)).div(Math.log(SILT_HIGH / SILT_LOW)).clamp(0, 1)), 1).a), r = (k: number) => row(u, k).rgb
+  const all = exp(row(col(v), 0).a).add((shared.wake ? byHand(shared.stirred, q, MN, MN).r : float(0)).add(mud ?? (shared.wake ? shared.wake.washAt(xz.sub(shared.wake.eye)).z : 0)).mul(U.stir)), u = col(row(col(log(all.div(SILT_LOW)).div(Math.log(SILT_HIGH / SILT_LOW)).clamp(0, 1)), 1).a), r = (k: number) => row(u, k).rgb
   return { kd: r(0), c: r(1), above: r(2), a: r(3), b: r(4) }
 }
 /** Light that deep water sends back, as seen from the air. */
@@ -232,7 +253,9 @@ export const openWater = (dir: N): N => inWater(waterAt(cameraPosition.xz), dir,
 /** Lit sand on the bottom, for the mirror under the surface. */
 export const sandBelow = (w: Mix, depth: N): N => (vec3(0.5, 0.43, 0.32) as N).mul(downHere).div(Math.PI).mul(exp(w.kd.mul(depth).negate()))
 /** Which side of the surface this pixel looks from: near the waterline it changes across the picture. */
-export const wetEye = (dir: N): N => shared.line ? select(U.close.greaterThan(0.5), shared.line(dir.mul(float(0.1).div(max(dot(dir, U.ahead), 0.2)))), U.under) : U.under
+export const wetEye = (dir: N): N => shared.line ? (Fn(() => { const wet = U.under.toVar() as N; If(U.close.greaterThan(0.5), () => { wet.assign(shared.line!(dir.mul(float(0.1).div(max(dot(dir, U.ahead), 0.2))))) }); return wet }) as N)() : U.under
+/** What shows from the air, and what shows instead where the eye is under water. The second is worked out only there: it is slow, and hardly ever wanted. */
+export const ifWet = (dir: N, air: N, water: () => N): N => (Fn(() => { const o = vec3(air).toVar() as N; If(wetEye(dir).greaterThan(0.5), () => { o.assign(water()) }); return o }) as N)()
 /** Direct sun on the floor gathered and spread by the waves. Fades where silt scatters the light on the way down. */
 const pattern = (w: Mix, depth: N): N => {
   if (!shared.caustics) return vec3(1)
@@ -247,5 +270,5 @@ export const finish = (h: N, level: N = U.tide) => (c: N): N => {
   const from = lit.mul(up).add(deep(w).mul(float(1).sub(up.mul(exp(w.kd.mul(depth).negate())))))
   // Wet floor colours are as seen from the air, which loses light at the surface; from below they are half as bright again.
   // Alpha marks what is under water (0.99 there, 1 elsewhere), so the surface never shows dry things through a wave.
-  return (vec4 as N)((select as N)(wetEye(dir).greaterThan(0.5), fade(waterAt(cameraPosition.xz), lit.mul(1.5), dir, l), select(depth.greaterThan(0), from, haze(c))), (select as N)(U.flip.greaterThan(0.5), step(U.plane, h), float(1).sub(smoothstep(0, 0.02, depth).mul(0.01))))
+  return (vec4 as N)(ifWet(dir, select(depth.greaterThan(0), from, haze(c)), () => fade(waterAt(cameraPosition.xz), lit.mul(1.5), dir, l)), (select as N)(U.flip.greaterThan(0.5), step(U.plane, h), float(1).sub(smoothstep(0, 0.02, depth).mul(0.01))))
 }

@@ -30,4 +30,4 @@ GPU ms at 1080p, median: by day, views 1 to 7, 9 and 10: 14.5, 10.9, 10.3, 13.4,
 - **For looks, at the user's request:** sun and moon discs two to three times true size with the same total light; moon glitter held to silver; lamp streaks turned down to 0.7; upright light shafts; no disc in rain above about 14 mm an hour.
 
 ## Missing
-The Milky Way and planets; the moon's dark patches; the moon by day; stars mirrored in calm water; street and house lights on shore (with the real Redcliffe, g2).
+The Milky Way and planets; the moon's dark patches; the moon by day; stars mirrored in calm water. Street and house lights at Redcliffe came on 30 December 2026: `docs/redcliffe.md`.
