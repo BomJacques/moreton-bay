@@ -86,7 +86,7 @@ Brisbane Bar gauge recordings (**Measured**) and interval predictions to 2027 (*
 - Straight from the service: wind, its direction, rain, cloud share, swell.
 - Checked once, 31 December 2026: with the forecast's wind the wave model gives 0.8 to 1.0 m in open water; the state's Woorim buoy (27.066 S 153.215 E) had **measured** 0.90 m, 3.9 s, at 14:30. Other forecast models gave 6 to 23 knots for 16:00 that day against this one's 15.
 - **Estimated** from its figures: gust strength, cloud base (125 m for each degree between air and dew point), cloud tops, shower peaks (4 times the hour's rain), haze from its visibility.
-- Thunderstorms are not placed: the forecast says there may be one, not where. Heavy rain and tall cloud stand in for them.
+- **Thunderstorms**: the same forecast is also asked at 42 fixed places about 37 km apart, over the bay and 100 km round it (rain, weather code, storm energy, wind 3 km up). Where an hour is marked as thunder, a storm stands for about that hour. That there is one, how wet it is and which way it moves are **modelled** by the forecast; its exact spot within 11 km, shape, height and each flash are **invented**. No radar or lightning detector is read, so a real storm can be missing, early, late or elsewhere.
 
 ## Water clarity
 | Quantity | West | East | Label and source |
@@ -143,7 +143,8 @@ Built by `tools/build_trees.py`. Height and cover are from the map, kind from th
 |---|---|---|
 | Tide at Brisbane Bar | 43 sun and moon parts fitted by `tools/build_tide.py` to the official 2025 and 2026 predictions (CC BY 4.0) | **modelled**, checked against the 2025 gauge |
 | Tide elsewhere, and currents | our own depth-averaged model, 200 m cells, `tools/tide_model.mjs`, on the 30 m seabed grid. Bed roughness 0.024 chosen between published values | **modelled**, twice-a-day tide only; daily tides reuse its pattern |
-| Wave height | Young and Verhagen (1996) growth law along rays, from memory | **modelled** |
+| Wave height | Young and Verhagen (1996) growth law along rays, from memory. Above 8 m/s the wind is counted as stronger, (U/8)^0.23, which puts strong winds between that law (0.8 m at 28 knots over 15 km) and the older Shore Protection Manual one (1.05 m); how far between is estimated | **modelled** |
+| Navigation lights | sectors from the international collision rules, from memory; where the ketch and tinny carry theirs is **invented** (not in the photos) | **standard** / **invented** |
 | Wave period | fitted to the Redcliffe buoy, 2000 to 2010 | **measured** there, assumed elsewhere |
 | Direction spread | [Ewans (1998)](https://data-ww3.ifremer.fr/BIB/Ewans_JPO1998.pdf); formula from memory. Two-way short waves in enclosed water also in [Young and others (1995)](https://data-ww3.ifremer.fr/BIB/Young_etal_JGR1995.pdf) | **published** |
 | Local wind makes the bay's waves; swell is mostly lost on the entrance shoals | [Northern Moreton Bay shoreline study](https://www.moretonbay.qld.gov.au/files/assets/public/services/publications/northern-moreton-bay-semp-stage1-contemporary-shoreline-processes.pdf), search extract only | **published** |

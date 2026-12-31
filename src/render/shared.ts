@@ -150,17 +150,19 @@ const townGlow = (dir: N): N => { let g: N = vec3(0); const y = dir.y.max(0), le
 export const underTowns = (xz: N): N => { let g: N = vec3(0); for (const t of TOWNS) { const d = xz.sub(vec2(t.x, t.z)).div(t.size) as N; g = g.add((vec3(...t.colour as [number, number, number]) as N).mul(t.cloud * TOWN_CLOUD).mul(dot(d, d).add(1).pow(-1.5))) } return g.mul(U.towns) }
 /** Sky brightness in a direction, without the sun's disc. */
 export const sky = (dir: N): N => (texture(skyTex, vec2(around(dir).mul(SKY_W - 1).add(0.5).div(SKY_W), row(dir.y))) as N).level(0).rgb.add(townGlow(dir))
+/** Lightning lighting a cloud from within: over a patch as wide as the storm looks (the length of U.flash's direction, against 0.16), brighter where the cloud is thin or bulges towards us, dark in its folds. */
+const bolt = (dir: N, c: N): N => { const wide = U.flash.xyz.length().mul(0.16) as N, near = dot(dir, U.flash.xyz.normalize()).sub(1).mul(2).div(wide.mul(wide)) as N, about = dome.sample(domeUV(U.flash.xyz.normalize())).level(6).rgb as N, lum = (v: N): N => dot(v, vec3(0.3, 0.6, 0.1)), folds = lum(c.rgb).div(lum(about).max(1e-7)).clamp(0.15, 2.6) as N; return (vec3(0.75, 0.8, 1) as N).mul(exp(near)).mul(folds.mul(folds).mul(0.6).add(0.2)).mul(U.flash.w).mul(c.a.oneMinus()).mul(U.clouds) }
 /** The sky with its clouds. blur: how many times to halve the sharpness. */
-export const skyNow = (dir: N, blur: N = float(0)): N => { const c = dome.sample(domeUV(dir)).level(blur) as N; return (mix as N)(sky(dir), sky(dir).mul(c.a).add(c.rgb), U.clouds) }
+export const skyNow = (dir: N, blur: N = float(0)): N => { const c = dome.sample(domeUV(dir)).level(blur) as N; return (mix as N)(sky(dir), sky(dir).mul(c.a).add(c.rgb), U.clouds).add(bolt(normalize(dir), c)) }
 /** The sky with its clouds and the sun's disc, at the size U.disc and its true light. */
 export const skyAndSun = (dir: N): N => {
   const off = acos(clamp(dot(normalize(dir), U.sun), -1, 1)) as N
-  const c = (mix as N)(vec4(0, 0, 0, 1), dome.sample(domeUV(normalize(dir))).level(0), U.clouds) as N, bolt = exp(acos(clamp(dot(normalize(dir), U.flash.xyz.normalize()), -1, 1)).div(0.16).pow(2).negate()).mul(U.flash.w)
+  const c = (mix as N)(vec4(0, 0, 0, 1), dome.sample(domeUV(normalize(dir))).level(0), U.clouds) as N
   // Deep cloud, storm and heavy rain scatter the beam so thoroughly that no disc is left, only a glow.
   const pour = groundAt(cameraPosition.xz).y as N, clear = c.a.mul(smoothstep(0.03, 0.14, c.a)).mul(smoothstep(3, 14, pour).oneMinus()) as N
   // The moon is a ball lit from the side: find its surface under this point of the disc.
   const lean = dir.normalize().sub(U.sun).div(U.disc) as N, ball = lean.sub((U.sun as N).mul(sqrt(max(float(1).sub(dot(lean, lean)), 0)))) as N, face = (mix as N)(float(1), smoothstep(-0.04, 0.14, dot(ball, U.moon.xyz)).mul(U.moon.w), step(0.001, U.moon.w)) as N
-  return sky(dir).mul(c.a).add((U.sunlight as N).div((U.disc as N).mul(U.disc).mul(Math.PI)).mul((smoothstep as N)((U.disc as N).mul(1.06), (U.disc as N).mul(0.94), off)).mul(face).mul(clear)).add((U.sunlight as N).mul(U.night).mul(exp(off.div(-0.011)).mul(13).add(exp(off.div(-0.05)).mul(1))).mul(clear).mul(U.moon.w.max(1).pow(-0.5))).add(c.rgb).add((vec3(0.75, 0.8, 1) as N).mul(bolt).mul(U.night.mul(6).add(1)).mul(c.a.oneMinus()))
+  return sky(dir).mul(c.a).add((U.sunlight as N).div((U.disc as N).mul(U.disc).mul(Math.PI)).mul((smoothstep as N)((U.disc as N).mul(1.06), (U.disc as N).mul(0.94), off)).mul(face).mul(clear)).add((U.sunlight as N).mul(U.night).mul(exp(off.div(-0.011)).mul(13).add(exp(off.div(-0.05)).mul(1))).mul(clear).mul(U.moon.w.max(1).pow(-0.5))).add(c.rgb).add(bolt(normalize(dir), c))
 }
 /** Share of light that gets through the air between two heights in metres, km kilometres apart. */
 export const airThrough = (from: N, to: N, km: N): N => {

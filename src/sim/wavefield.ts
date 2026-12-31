@@ -13,6 +13,8 @@ export function grow(U: number, X: number, d: number): [number, number] {
   const energy = 3.64e-3 * (A1 * Math.tanh(B1 / A1)) ** 1.74 * U ** 4 / G ** 2, freq = 0.133 * (A2 * Math.tanh(B2 / A2)) ** -0.37 * G / U
   return [4 * Math.sqrt(energy), 1 / freq]
 }
+/** Strong wind grips the water harder than its speed says: the rougher the sea, the more it drags. The law above leaves this out and, in a strong wind over 15 km, gives 0.8 m where the older forecasting law of the Shore Protection Manual gives 1.05 m; in a breeze the two agree. This puts the bay between them (how far between is estimated). */
+export const grip = (U: number) => U * Math.max(U / 8, 1) ** 0.23
 /** Peak period that goes with a height in this bay: ten years of the Redcliffe buoy, 120,000 readings, within 0.1 s from 0.2 to 1.5 m. Shorter than open-water laws give, so the seas are steep. */
 export const bayPeriod = (height: number) => 4.05 * Math.max(height, 0.01) ** 0.4
 /** A current also changes the length: this is the period of a still-water wave as short as this one becomes. */
@@ -40,9 +42,9 @@ export class WaveField {
         if (b !== b) { const k = this.beyond(x, z); if (k !== 'land') { const more = k === 'ocean' ? 120000 : 20000, e = Math.min(more, d + 4000); sum += (k === 'ocean' ? 40 : 7) * e; d += e; len += more } break }
         const dep = tide - b; if (dep < 0.15) break; sum += Math.min(dep, 40) * STEP; d += STEP
       }
-      lobes.push({ from: w.from + a, share: c * grow(w.wind * Math.sqrt(c), len, Math.min(d ? sum / d : 0, depth * 2.5))[0] ** 2 + 1e-9 }); X += len * c * c; D += (d ? sum / d : 0) * c * c; W += c * c; if (Math.abs(r) < 2) lee += Math.min(len / 1500, 1) / 3
+      lobes.push({ from: w.from + a, share: c * grow(grip(w.wind) * Math.sqrt(c), len, Math.min(d ? sum / d : 0, depth * 2.5))[0] ** 2 + 1e-9 }); X += len * c * c; D += (d ? sum / d : 0) * c * c; W += c * c; if (Math.abs(r) < 2) lee += Math.min(len / 1500, 1) / 3
     }
-    const start = Math.min(Math.max((w.wind - RIPPLES_FROM + 0.7) / 2, 0), 1), h = grow(w.wind, X / W, Math.min(Math.max(D / W, depth * 0.6), depth * 2.5))[0] * (0.12 + 0.88 * start * start * (3 - 2 * start)), period = bayPeriod(h)      // light airs barely raise a wave
+    const start = Math.min(Math.max((w.wind - RIPPLES_FROM + 0.7) / 2, 0), 1), h = grow(grip(w.wind), X / W, Math.min(Math.max(D / W, depth * 0.6), depth * 2.5))[0] * (0.12 + 0.88 * start * start * (3 - 2 * start)), period = bayPeriod(h)      // light airs barely raise a wave
     for (let r = -7; r <= 7; r++) {                                            // swell from a wide arc: long waves turn towards the shallows, so a little arrives from the sides
       const a = r * 12, c = Math.exp(-((a / 28) ** 2)), [hx, hz] = heading(w.swell.from + a); let keep = 1, len = 0, came = false
       for (let s = 0; s < 260 && keep > 0.02; s++) {

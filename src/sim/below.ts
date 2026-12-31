@@ -29,13 +29,24 @@ const within = (r: Room, s: number, z: number) => s >= r.s0 && s <= r.s1 && z >=
 export class Walker {
   s = 8.6; z = 0.05; room = ROOMS[7]; /** Height of the eye, which follows the floor and stoops under low places. */ eye = 1.2; /** What stands in the way, shut. */ shut = ''
   /** Underside of the sail or boom over a place on deck, if any: one stoops under it. */ over: (s: number, z: number) => number = () => 9
+  /** Stands up at a place on her decks or in the cockpit, on whatever floor there lies nearest under an eye at this height. */
+  stand(s: number, z: number, eye: number) { let best: Room | null = null, least = 9; for (const r of ALL) { if (!r.deck || !within(r, s, z)) continue; const d = Math.abs(floorOf(r, s, z) + TALL - eye); if (d < least) { best = r; least = d } } if (!best) { this.put('Deck'); return } this.room = best; this.s = s; this.z = z; this.eye = this.height() }
+  /** How far there is still to climb, or to step down, to stand on the floor one has come to, m. */ get rise() { return this.height() - this.eye }
   put(name: string) { if (name === 'Deck') { this.room = OPEN; this.s = 4.9; this.z = 1.45; this.eye = this.height(); return } const r = ROOMS.find(q => q.name === name)!; this.room = r; this.s = (r.s0 + r.s1) / 2; this.z = (r.z0 + r.z1) / 2; this.eye = this.height() }
   get below() { return !this.room.deck }
   private height() { const f = floorOf(this.room, this.s, this.z), o = this.room.roof ?? this.over(this.s, this.z); return f + Math.min(TALL, Math.max(o - f, 0.95) - 0.12) }
   /** One step. open tells whether something is open. */
   go(ds: number, dz: number, dt: number, open: (name: string) => boolean) {
-    this.shut = ''; const n = Math.max(Math.ceil(Math.hypot(ds, dz) / 0.04), 1); for (let i = 0; i < n; i++) { if (!this.step(ds / n, dz / n, open)) { this.step(ds / n, 0, open); this.step(0, dz / n, open) } }
+    this.shut = ''; const s0 = this.s, z0 = this.z, far = Math.hypot(ds, dz), n = Math.max(Math.ceil(Math.hypot(ds, dz) / 0.04), 1); for (let i = 0; i < n; i++) { if (!this.step(ds / n, dz / n, open)) { this.step(ds / n, 0, open); this.step(0, dz / n, open) } }
+    if (far > 0.002 && Math.hypot(this.s - s0, this.z - z0) < far * 0.25 && !this.shut) this.round(ds / far, dz / far, far * 0.8, open)
     const h = this.height(); this.eye += (h - this.eye) * (1 - Math.exp(-dt * 7))
+  }
+  private side = 1
+  /** Walking straight at a mast, a post or the edge of a doorway, one steps round it: to the side where the way is clear within three quarters of a metre. A wall or the rail simply stops one. */
+  private round(fs: number, fz: number, far: number, open: (name: string) => boolean) {
+    const { s, z, room } = this, back = () => { this.s = s; this.z = z; this.room = room }
+    for (const q of [this.side, -this.side]) { let clear = false; for (let k = 0; k < 16 && !clear; k++) { if (!this.step(-fz * q * 0.05, fs * q * 0.05, open)) break; const a = this.s, b = this.z, r = this.room; clear = true; for (let i = 0; i < 4 && clear; i++) clear = this.step(fs * 0.05, fz * 0.05, open); this.s = a; this.z = b; this.room = r } back(); if (clear) { this.side = q; this.step(-fz * q * far, fs * q * far, open); return } }
+    this.shut = ''
   }
   private step(ds: number, dz: number, open: (name: string) => boolean) {
     if (!ds && !dz) return true; const s = this.s + ds, z = this.z + dz, now = floorOf(this.room, this.s, this.z); let best: Room | null = null, least = CLIMB

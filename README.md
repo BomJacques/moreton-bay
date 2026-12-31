@@ -33,7 +33,7 @@ It is built for 1080p on an RTX 2070 SUPER. *Picture* in the menu draws it large
 | C | cut a crab pot line off the propeller, once nearly stopped |
 | L K | wheelhouse and cabin lights |
 | B | go below, back to the wheel. Below: W A S D walk, O or a click opens doors and lids |
-| N | walk on deck, back to the wheel. Shift hurries; the steps lead down into the cockpit and below |
+| N | leave the wheel and walk: W A S D, Shift hurries. The seats behind the wheel step up to the decks, the stairs lead below. N again takes the wheel |
 | Drag, wheel | look, zoom |
 | 1 to 9 | fixed views |
 | Tab | open or shut the panel: sails, anchor, tinny, fishing, chart, lights |

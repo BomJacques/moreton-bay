@@ -4,6 +4,8 @@ import { share } from './share.ts'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { PORTS, PORT_W, PORT_H } from './rooms.ts'
 import { SIZE } from '../sim/sizes.ts'
+import { KETCH_LAMPS, TINNY_LAMPS } from '../sim/navlights.ts'
+import { TINNY as HUNG } from '../sim/tinny.ts'
 import { EDITS, change, isCopy, type Edits, type Piece } from './edits.ts'
 import { HOUSE, EXHAUST, WASTE, STERN, BOW, SPRIT, HALF_LINE, KEEL_END, belly, breadth, corner, keel, sheer, width, MAIN, MIZZEN, BULWARK, FRONT, BACK, DRAIN, DRAINS, edge, deckAt, cabinHalf } from '../sim/ketch.ts'
 type V = [number, number, number]; type C = [number, number, number]
@@ -484,6 +486,14 @@ export function buildKetch(edits: Edits = EDITS, out?: Piece[]): { body: THREE.B
   k.what = 'Coiled rope'; 
   // ---- Rope hung in coils, as in the photos.
   for (const [x, s] of [[1.9, 1], [1.02, -1], [-2.2, 1]]) { const z = s * (breadth(x) - 0.12), y = sheer(x) + 0.3; for (let i = 0; i < 5; i++) { const g = new THREE.TorusGeometry(0.1 + i * 0.007, 0.011, 6, 18); g.scale(0.75, 1.5 + i * 0.05, 1); k.put(g, ROPE, 0, [x + i * 0.012, y - i * 0.01, z + (i - 2) * 0.018]) } } void CANVAS
+  k.what = 'Navigation lights'; 
+  // ---- Navigation lights: a black hood behind each lens, open the way the lamp must be seen. Their places are usual ones, not from the photos.
+  { const lens = (at: V, c: C, r: number) => { const g = new THREE.CylinderGeometry(r, r, r * 1.7, 14); k.put(g, c, 0.7, at); for (const e of [-1, 1]) k.put(new THREE.CylinderGeometry(r * 1.25, r * 1.25, r * 0.5, 14), DARK, 0.3, [at[0], at[1] + e * r * 1.08, at[2]]) }, tint: Record<string, C> = { port: [0.35, 0.012, 0.01], starboard: [0.01, 0.22, 0.07] }
+    for (const { lamp, at } of KETCH_LAMPS) { lens(at, tint[lamp] ?? WHITE, 0.034); const s = Math.sign(at[2])
+      if (lamp === 'port' || lamp === 'starboard') { k.box([at[0] - 0.09, at[1] - 0.06, at[2] - s * 0.045 - 0.006], [at[0] + 0.07, at[1] + 0.06, at[2] - s * 0.045 + 0.006], DARK, 0.3, 0.003); k.box([at[0] - 0.09, at[1] - 0.06, Math.min(at[2] - s * 0.045, at[2] + s * 0.02)], [at[0] - 0.078, at[1] + 0.06, Math.max(at[2] - s * 0.045, at[2] + s * 0.02)], DARK, 0.3, 0.003); k.box([at[0] - 0.02, at[1] - 0.05, at[2] - s * 0.045 - 0.03], [at[0] + 0.02, at[1] + 0.05, at[2] - s * 0.045 + 0.03], STEEL, 0.6, 0.003) }
+      else if (lamp === 'stern') k.tube([[at[0], at[1] - 0.05, 0], [at[0], at[1] - 0.1, 0], [at[0] + 0.12, at[1] - 0.12, 0]], 0.012, STEEL, 0.6, 10); else k.box([at[0] - 0.1, at[1] - 0.05, -0.02], [at[0] - 0.02, at[1] + 0.05, 0.02], DARK, 0.3, 0.004) }
+    moving(18, () => { const own = new THREE.Matrix4().makeRotationY(-Math.PI / 2).premultiply(new THREE.Matrix4().makeTranslation(HUNG.x, HUNG.y, 0)), q = new THREE.Vector3(), at = (x: number, y: number, z: number): V => q.set(x, y, z).applyMatrix4(own).toArray() as V
+      for (const { lamp, at: [x, y, z] } of TINNY_LAMPS) { lens(at(x, y, z), tint[lamp] ?? WHITE, 0.022); if (lamp === 'round') k.tube([at(x, 0.36, z), at(x, y - 0.03, z)], 0.009, METAL, 0.6, 10); else k.tube([at(x, 0.52, z * 0.5), at(x, y - 0.03, z)], 0.008, METAL, 0.6, 8) } }) }
   revise(k, glass, edits, out)
   const n = k.pos.length / 3, sky = shade(k), feel = new Float32Array(n * 4); for (let i = 0; i < n; i++) feel.set([k.feel[i * 3], k.feel[i * 3 + 1], k.feel[i * 3 + 2], sky[i]], i * 4)
   const g = new THREE.BufferGeometry(), set = (name: string, a: number[] | Float32Array, s: number) => g.setAttribute(name, new THREE.BufferAttribute(a instanceof Float32Array ? a : new Float32Array(a), s)); /** How far each point of the rails stands off the gunwale, 0 to 1: they tremble with the engine. */ const rails = new Float32Array(k.pos.length / 3); for (let i = 0; i < rails.length; i++) { const x = k.pos[i * 3], up = k.pos[i * 3 + 1] - sheer(Math.min(Math.max(x, STERN), BOW)); if (x > -6.6 && x < 5.4 && up > 0.03 && up < 1 && Math.abs(k.pos[i * 3 + 2]) > breadth(x) - 0.17) rails[i] = Math.min(up / 0.7, 1) } set('rails', rails, 1); set('position', k.pos, 3); set('normal', k.nor, 3); set('paint', k.col, 3); set('feel', feel, 4)

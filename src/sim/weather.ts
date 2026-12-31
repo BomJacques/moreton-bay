@@ -11,8 +11,8 @@ export const WEATHERS: Weather[] = [
   { name: 'Trade-wind showers', wind: 8, from: 130, gust: 0.32, patch: 380, swell: { height: 1.5, period: 9, from: 100 }, cloud: { cover: 0.5, base: 650, top: 3600, high: 0.1, shower: 22, haze: 1.5 } },
   { name: 'Layered cloud, light air', wind: 2.6, from: 200, gust: 0.3, patch: 300, swell: { height: 0.9, period: 9, from: 70 }, cloud: { cover: 0.7, base: 900, top: 1500, high: 0.6, shower: 0, haze: 1.1 } },      // after two of the user's photos
 ]
-/** A thunderstorm: where its middle is when, which way it goes, and how hard. passes: hour of the day it is at (x, z). seed and towers (1 to 3): its own arrangement; anvil: how far its ice spreads, 0 for none; lean: how far the wind aloft tips it, in radii; age: hours it is ahead of the others in its life. */
-export interface Storm { passes: number; x: number; z: number; to: number; speed: number; radius: number; top: number; rain: number; blast: number; seed: number; towers: number; anvil: number; lean: number; age?: number }
+/** A thunderstorm: where its middle is when, which way it goes, and how hard. passes: hour of the day it is at (x, z). seed and towers (1 to 3): its own arrangement; anvil: how far its ice spreads, 0 for none; lean: how far the wind aloft tips it, in radii; age: hours it is ahead of the others in its life; life: how long it lasts against the usual six hours. */
+export interface Storm { passes: number; x: number; z: number; to: number; speed: number; radius: number; top: number; rain: number; blast: number; seed: number; towers: number; anvil: number; lean: number; age?: number; life?: number }
 type Hour = [hour: number, wind: number, from: number, gust: number, cover: number, base: number, top: number, high: number, shower: number]
 /** front: the day's changes do not come everywhere at once. They cross the bay this way (degrees they go to) at this speed (m/s); the hours hold for the middle of the map. swellEnd: height of the swell at midnight, when it builds through the day. */
 export interface Day { name: string; hours: Hour[]; storms: Storm[]; patch: number; haze: number; swell: Weather['swell']; swellEnd?: number; front?: { to: number; speed: number } }
@@ -59,13 +59,19 @@ export function outlook(at: (hour: number) => { wind: number; from: number; rain
 }
 /** A storm at an hour: its middle, and its strength from 0 to 1 as it grows and dies. */
 export function stormAt(s: Storm, hour: number): { x: number; z: number; strength: number } {
-  const h = hour - s.passes, [x, z] = heading(s.to + 180), far = h * 3600 * s.speed
+  const t = hour - s.passes, [x, z] = heading(s.to + 180), far = t * 3600 * s.speed, h = t / (s.life ?? 1)
   return { x: s.x + x * far, z: s.z + z * far, strength: smooth(-3.2, -1.2, h) * (1 - smooth(1.2, 3, h)) }
+}
+/** The few storms worth drawing at an hour: those alive then, nearest first. */
+export function nearest(all: Storm[], hour: number, x: number, z: number, most: number): Storm[] {
+  if (all.length <= most) return all; const live: [number, Storm][] = []
+  for (const s of all) { if (Math.abs(hour - s.passes) / (s.life ?? 1) > 3.2) continue; const k = stormAt(s, hour); if (k.strength > 0.01) live.push([Math.hypot(k.x - x, k.z - z) / (0.3 + k.strength), s]) }
+  return live.sort((a, b) => a[0] - b[0]).slice(0, most).map(l => l[1])
 }
 /** The shape of a storm at an hour. Towers rise one after another, each to its own height, and rain themselves out from the bottom; the anvil starts only once a tower has hit the top of the weather, and outlives them. Places in metres, anvil in radii of the storm. */
 export interface Tower { x: number; z: number; radius: number; top: number; foot: number }
 export function shapeAt(s: Storm, hour: number): { towers: Tower[]; anvil: { along: number; long: number; wide: number; thick: number } } {
-  const k = stormAt(s, hour), h = hour - s.passes + (s.age ?? 0), [fx, fz] = heading(s.to + 180), rnd = (i: number) => { const v = Math.sin(s.seed * 78.233 + i * 12.9898) * 43758.5453; return v - Math.floor(v) }, towers: Tower[] = []
+  const k = stormAt(s, hour), h = (hour - s.passes) / (s.life ?? 1) + (s.age ?? 0), [fx, fz] = heading(s.to + 180), rnd = (i: number) => { const v = Math.sin(s.seed * 78.233 + i * 12.9898) * 43758.5453; return v - Math.floor(v) }, towers: Tower[] = []
   for (let i = 0; i < 3; i++) {
     const main = i === 0, a = rnd(i) * 6.283, r = main ? 0.12 : 0.55 + 0.35 * rnd(i + 5), late = main ? 0 : (rnd(i + 9) - 0.35) * 1.6, up = smooth(-2.6, -0.7, h - late), gone = smooth(0.7, 2.4, h - late), on = i < s.towers ? k.strength : 0
     towers.push({ x: k.x + (Math.cos(a) * r - fx * late * 0.25) * s.radius, z: k.z + (Math.sin(a) * r - fz * late * 0.25) * s.radius, radius: on < 0.01 ? 0 : s.radius * (main ? 0.72 : 0.36 + 0.24 * rnd(i + 13)) * (0.55 + 0.45 * up) * (1 - 0.35 * gone), top: 1500 + (s.top * (main ? 1 : 0.5 + 0.42 * rnd(i + 17)) - 1500) * up, foot: gone * s.top * 0.55 })
@@ -79,7 +85,7 @@ export const stormRain = (r: number) => 1 - smooth(0.25, 0.85, r)
 /** The weather at one place: the day's, with the wind and rain of storms near it. */
 export function local(w: Weather, storms: Storm[], hour: number, x: number, z: number): { wind: number; from: number; rain: number } {
   const [hx, hz] = heading(w.from); let u = hx * w.wind, v = hz * w.wind, rain = 0
-  for (const s of storms) { const k = stormAt(s, hour), dx = x - k.x, dz = z - k.z, D = Math.max(Math.hypot(dx, dz), 1), [fx, fz] = heading(s.to + 180), r = D / s.radius, b = blast(r, (dx * fx + dz * fz) / D) * s.blast * k.strength, keep = 1 - 0.75 * Math.min(b / s.blast, 1); u = u * keep + (dx / D * 0.6 + fx * 0.4) * b; v = v * keep + (dz / D * 0.6 + fz * 0.4) * b; rain += stormRain(r) * s.rain * k.strength }
+  for (const s of storms) { const since = Math.abs(hour - s.passes) / (s.life ?? 1); if (since > 3.2) continue; const k = stormAt(s, hour), dx = x - k.x, dz = z - k.z, D = Math.max(Math.hypot(dx, dz), 1), [fx, fz] = heading(s.to + 180), r = D / s.radius, b = blast(r, (dx * fx + dz * fz) / D) * s.blast * k.strength, keep = 1 - 0.75 * Math.min(b / s.blast, 1); u = u * keep + (dx / D * 0.6 + fx * 0.4) * b; v = v * keep + (dz / D * 0.6 + fz * 0.4) * b; rain += stormRain(r) * s.rain * k.strength }
   return { wind: Math.hypot(u, v), from: (Math.atan2(u, -v) * 180 / Math.PI + 180 + 360) % 360, rain }
 }
 /** Hours that waves take to answer the wind in water this enclosed. Estimated from how fast a 15 km fetch fills: tens of minutes. */
@@ -120,7 +126,9 @@ export function cloudTile(seed = 11): Float32Array {
   const n = CN, a = new Float32Array(n * n), rnd = (i: number, j: number, k: number) => { let h = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k + seed * 31, 1274126177) | 0; h = Math.imul(h ^ (h >>> 13), 1103515245); return ((h ^ (h >>> 16)) >>> 0) / 4294967296 }
   // Lumps: distance to scattered middles, as puffs of cumulus stand apart. Clusters and streets come from smooth noise.
   const lumps = (c: number, x: number, z: number, k: number) => { const i = Math.floor(x * c), j = Math.floor(z * c); let m = 9; for (let q = -1; q < 2; q++) for (let p = -1; p < 2; p++) { const I = (i + p + c) % c, J = (j + q + c) % c, dx = i + p + rnd(I, J, k) - x * c, dz = j + q + rnd(I, J, k + 50) - z * c; m = Math.min(m, dx * dx + dz * dz) } return 1 - Math.min(m, 1) }
-  const soft = (c: number, x: number, z: number, k: number) => { const X = x * c, Z = z * c, i = Math.floor(X), j = Math.floor(Z), f = (t: number) => t * t * (3 - 2 * t), u = f(X - i), v = f(Z - j), g = (p: number, q: number) => rnd((i + p) % c, (j + q) % c, k); return (g(0, 0) * (1 - u) + g(1, 0) * u) * (1 - v) + (g(0, 1) * (1 - u) + g(1, 1) * u) * v }
+  // Smooth noise from slopes at the corners of a grid, read at places pushed about by more of the same. Heights at the corners alone left square clouds in straight rows (user).
+  const wavy = (c: number, x: number, z: number, k: number) => { const X = x * c, Z = z * c, i = Math.floor(X), j = Math.floor(Z), f = (t: number) => t * t * t * (t * (t * 6 - 15) + 10), u = f(X - i), v = f(Z - j), g = (p: number, q: number) => { const a = rnd((((i + p) % c) + c) % c, (((j + q) % c) + c) % c, k) * 2 * Math.PI; return Math.cos(a) * (X - i - p) + Math.sin(a) * (Z - j - q) }; return (g(0, 0) * (1 - u) + g(1, 0) * u) * (1 - v) + (g(0, 1) * (1 - u) + g(1, 1) * u) * v }
+  const soft = (c: number, x: number, z: number, k: number) => { const X = x + 0.8 / c * wavy(c, x, z, k + 20), Z = z + 0.8 / c * wavy(c, x, z, k + 21); return 0.5 + 0.85 * wavy(c, X, Z, k) + 0.3 * wavy(c * 2, X, Z, k + 22) }
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = (i + 0.5) / n, z = (j + 0.5) / n; a[j * n + i] = lumps(17, x, z, 0) * 0.55 + lumps(43, x, z, 1) * 0.34 + lumps(97, x, z, 4) * 0.12 + soft(5, x, z, 2) * 0.62 + soft(11, x, z, 3) * 0.3 }
   const rank = Uint32Array.from(a, (_, i) => i).sort((p, q) => a[p] - a[q]), out = new Float32Array(n * n); rank.forEach((q, i) => { out[q] = (i + 0.5) / rank.length }); return out
 }

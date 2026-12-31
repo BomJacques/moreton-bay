@@ -17,7 +17,7 @@ import { Stars } from './render/stars.ts'
 import { planeLevel, turns, type Moment, type Plane } from './sim/tide.ts'
 import parts from './sim/tideparts.json'
 import { Bay } from './sim/bay.ts'
-import { DAYS, WEATHERS, carried, felt, heading, hourOf, local, outlook, weatherAt, weatherOver, type Weather } from './sim/weather.ts'
+import { nearest, DAYS, WEATHERS, carried, felt, heading, hourOf, local, outlook, weatherAt, weatherOver, type Weather } from './sim/weather.ts'
 import { TerrainView } from './render/terrain.ts'
 import { Water } from './render/water.ts'
 import { Waves } from './render/waves.ts'
@@ -49,7 +49,8 @@ import { makeWrecks } from './render/wrecks.ts'
 import { Pots } from './sim/pots.ts'
 import { PotView } from './render/pots.ts'
 import { Traffic, fendOff } from './sim/traffic.ts'
-import { Trains, TrafficView } from './render/traffic.ts'
+import { Trains, TrafficView, type Shining } from './render/traffic.ts'
+import { COLOURS, KETCH_LAMPS, TINNY_LAMPS, shows, type Lamp } from './sim/navlights.ts'
 import { Life, type Scene as Around3 } from './sim/life.ts'
 import { LifeView, Rings, type Shown } from './render/life.ts'
 import { HIDE } from './render/hide.ts'
@@ -181,7 +182,7 @@ function wet(): [number, number] {
 const stamp = (w: Weather) => `${w.name} ${Math.round(w.wind * 1.4)} ${Math.round(w.from / 9)}`
 /** Wind set by hand, m/s and degrees it blows from, in place of the weather's own. The clouds keep riding the weather's wind, or they would leap across the sky. */
 let ownWind: { wind: number; from: number } | null = null
-const skyAtHour = (h: number) => day ? weatherAt(day, h) : WEATHERS[Math.min(state.sea, WEATHERS.length - 1)], windAt = (h: number, x = eye.x, z = eye.z): Weather => { const w = day ? weatherOver(day, h, x, z) : skyAtHour(h); return ownWind ? { ...w, ...ownWind } : w }, storms = () => day?.storms ?? [], shift = () => carried(skyAtHour, hourOf(state.clock))
+const skyAtHour = (h: number) => day ? weatherAt(day, h) : WEATHERS[Math.min(state.sea, WEATHERS.length - 1)], windAt = (h: number, x = eye.x, z = eye.z): Weather => { const w = day ? weatherOver(day, h, x, z) : skyAtHour(h); return ownWind ? { ...w, ...ownWind } : w }, storms = () => nearest(day?.storms ?? [], hourOf(state.clock), eye.x, eye.z, 5), shift = () => carried(skyAtHour, hourOf(state.clock))
 /** The weather of the moment: the day's, the wind and rain at the eye, and the wind the waves have felt. */
 function feel() {
   const h = hourOf(state.clock), d = day; base = windAt(h); clouds.front = d?.front && !ownWind ? { way: heading(d.front.to + 180), at: m => { const [a, b] = heading(d.front!.to + 180); return windAt(h, eye.x + a * m, eye.z + b * m) } } : null; here = local(base, storms(), h, eye.x, eye.z); here.rain = state.clouds ? here.rain + clouds.shower(base, shift(), eye.x, eye.z) : 0
@@ -274,12 +275,12 @@ const doable = (): Key[] => {
   if (fishing.state === 'landed') return [...(fishing.caught?.keep ? [['Enter', 'Keep it', () => fishing.keep()] as Key] : []), ['Backspace', 'Let it go', () => fishing.release(spotNow)]]
   if (inTinny()) { out.push(['W S', 'Outboard'], ['A D', 'Steer'], ['Space', rodOut ? 'Cast, hold to reel' : 'Get the rod out'], ['J', 'Climb back aboard', useTinny]); return out }
   if (b === 4) return [['Space', !rodOut ? 'Get the rod out' : fishing.state === 'away' ? 'Cast' : fishing.state === 'take' ? 'Strike' : 'Hold to reel'], ['', 'Back to the wheel', () => fishPanel.leave()], ['Tab', 'Bait, depth and the esky', () => gui!.open('Fishing')]]
-  if (b === 5) return [['W A S D', 'Walk'], ['O', 'Open what is in front', () => touch()], walk.below ? ['K', 'Cabin lights', () => { hull.below = !hull.below }] : ['Shift', 'Hurry'], ...(walk.below ? [['N', 'Up on deck', () => board(7)] as Key] : []), [walk.below ? 'B' : 'N', 'Back to the wheel', () => board(1)]]
+  if (b === 5) return [...(atWheel() ? [['N', 'Take the wheel', () => board(1)] as Key] : []), ['W A S D', 'Walk'], ['O', 'Open what is in front', () => touch()], walk.below ? ['K', 'Cabin lights', () => { hull.below = !hull.below }] : ['Shift', 'Hurry'], ...(walk.below ? [['N', 'Up on deck', () => board(7)] as Key] : []), ...(atWheel() ? [] : [[walk.below ? 'B' : 'N', 'Back to the wheel', () => board(1)] as Key])]
   if (ship.fouled) out.push(['C', 'Cut the line off the propeller', cutFree]); if (damage.hole > 0 || damage.sunk) out.push(['', damage.sunk ? 'Raise and mend her' : 'Stop the leak', damage.sunk ? mendAll : plug])
   if (ship.ropes.length) out.push(['T', 'Cast off', tieUp]); else if (harbour.near && Math.hypot(ship.u, ship.v) < 1.2) out.push(['T', 'Tie up', tieUp])
   if (a.out > 0) out.push(['G', a.want ? 'Raise the anchor' : 'Anchor coming up', useAnchor]); if (a.want) out.push(['R', 'Let out more chain'])
   if (!a.out && !ship.ropes.length) { if (under) out.push(['Q E', 'Haul in, let out'], ['F', 'Furl the sails', () => panel.hoist()]); else out.push(['W S', 'Engine'], ['F', 'Set the sails', () => panel.hoist()]); out.push(['P', pilot.mode === 'off' ? 'Hold this course' : 'Autopilot off', () => { instruments.toggle(); setTimeout(() => say(''), 5000) }]) }
-  out.splice(5); out.push(more); return out
+  out.splice(b === 1 ? 4 : 5); if (b === 1) out.push(['N', 'Leave the wheel, walk about', () => board(7)]); out.push(more); return out
 }
 /** A word of advice for whoever trims her by hand: once a sail has been wrong for five seconds, and then not again for a while. */
 let wrongFor = 0, advice = '', adviceTill = 0
@@ -353,8 +354,8 @@ function board(i: number) {
   const topside = i === 7; if (topside) i = 5
   if (i && state.depths && !state.water) { state.depths = false; state.water = true; sync() }       // from the drained bay: fill it first
   if (inTinny() && i !== 6 && i) { const off = tinny.away(ship); tinny.leave(ship); if (tinny.place === 'left') hint(`Back aboard the ketch. The tinny lies to her own small anchor, ${Math.round(off)} m away. J takes you back to her.`, 9000); fishing.stow(); rodOut = false }
-  const was = state.boat; state.boat = i; if (!was && i) { const f = [-Math.sin(eye.yaw), -Math.cos(eye.yaw)]; launch(...berth(eye.x + f[0] * 18, eye.z + f[1] * 18), Math.atan2(f[1], f[0])) }
-  Object.assign(look, [{}, { yaw: 0, pitch: -0.06 }, { yaw: 0.35, pitch: -0.24, far: 32 }, { yaw: 0, pitch: -1.05, far: 57 }, { yaw: -2, pitch: -0.42 }, { yaw: 2.85, pitch: -0.12 }, { yaw: 0, pitch: -0.12 }][i]); if (i === 6 && was !== 6) { fishing.stow(); rodOut = false; if (tinny.place === 'tow' || tinny.place === 'left') tinny.place = 'manned'; else tinny.lower(); if (!ship.anchor.down && !ship.ropes.length) hint('In the tinny. Mind that the ketch will drift: she is not anchored. J climbs back aboard.', 9000); else hint('In the tinny. W S throttle, A D steer, Space fishes, J climbs back aboard.', 9000) }; if (topside) { if (was !== 5 || walk.below) walk.put('Deck'); tellDeck() } else if (i === 5 && (was !== 5 || !walk.below)) { walk.put('Saloon'); walk.s = 8.7; if (lux < 400) hull.below = true; tellBelow() } hull.inside = belowNow(); hull.climbing = walk.room.name === 'Stairs'; hull.manned.value = +(i === 6); lens(); if (i) { ride(); if (!was) settle = true } boatBox.selectedIndex = topside ? 7 : i
+  const was = state.boat, stay = was === 1 && topside || was === 5 && i === 1 && atWheel() ? { yaw: look.yaw, pitch: look.pitch } : null; state.boat = i; if (!was && i) { const f = [-Math.sin(eye.yaw), -Math.cos(eye.yaw)]; launch(...berth(eye.x + f[0] * 18, eye.z + f[1] * 18), Math.atan2(f[1], f[0])) }
+  Object.assign(look, [{}, { yaw: 0, pitch: -0.06 }, { yaw: 0.35, pitch: -0.24, far: 32 }, { yaw: 0, pitch: -1.05, far: 57 }, { yaw: -2, pitch: -0.42 }, { yaw: 2.85, pitch: -0.12 }, { yaw: 0, pitch: -0.12 }][i], stay); shifted.set(0, 0, 0); if (stay && i === 1) shifted.set(walk.s - 6.7 - WHEEL[0], walk.eye - WHEEL[1], walk.z - WHEEL[2]); if (i === 6 && was !== 6) { fishing.stow(); rodOut = false; if (tinny.place === 'tow' || tinny.place === 'left') tinny.place = 'manned'; else tinny.lower(); if (!ship.anchor.down && !ship.ropes.length) hint('In the tinny. Mind that the ketch will drift: she is not anchored. J climbs back aboard.', 9000); else hint('In the tinny. W S throttle, A D steer, Space fishes, J climbs back aboard.', 9000) }; if (topside) { gait.vs = gait.vz = gait.sway = 0; if (was === 5 && walk.below) walk.put('Deck'); else if (was !== 5) { const from = was === 4 ? BY_ROD : WHEEL; walk.stand(from === WHEEL ? 4.95 : from[0] + 6.7, from === WHEEL ? -0.2 : from[2], from[1]); if (was === 1 || was === 4) shifted.set(from[0] + 6.7 - walk.s, from[1] - walk.eye, from[2] - walk.z) } tellDeck() } else if (i === 5 && (was !== 5 || !walk.below)) { walk.put('Saloon'); walk.s = 8.7; if (lux < 400) hull.below = true; tellBelow() } hull.inside = belowNow(); hull.climbing = walk.room.name === 'Stairs'; hull.manned.value = +(i === 6); lens(); if (i) { ride(); if (!was) settle = true } boatBox.selectedIndex = topside ? 7 : i
 }
 const mudAt = (x: number, z: number) => mudMap[Math.floor((z / terrainSize + 0.5) * mudN) * mudN + Math.floor((x / terrainSize + 0.5) * mudN)] / 255, terrainSize = 51200, sea5 = new Float32Array(30), ground3: [number, number, number] = [0, 0, 0]
 const gripAt = (x: number, z: number): readonly [number, number, number] => { const o = (Math.floor((z / terrainSize + 0.5) * mudN) * mudN + Math.floor((x / terrainSize + 0.5) * mudN)) * 4; ground3[0] = floorMap[o + 2] / 255; ground3[1] = floorMap[o] / 255; ground3[2] = floorMap[o + 1] / 255; return ground3 }
@@ -382,6 +383,14 @@ function meet() {
   const hit = traffic.fend(ship, KETCH.length, KETCH.beam); damage.strike(hit, ship, 1); if (hit > 0.6) say('That was another boat! Fenders out, and stand clear.'); const m = traffic.bearing(ship.x, ship.z)
   if (m !== null && state.time - warned > 90) { warned = state.time; say(`A ship is coming down on you: about ${Math.max(Math.round(m), 1)} minute${m >= 1.5 ? 's' : ''} away. She cannot turn or stop in the channel, so keep clear.`); setTimeout(() => say(''), 9000) }
 }
+/** The lamps she and her tinny must show just now, those that can be seen from here. Under way: red, green and white astern, and a white one ahead while the engine drives her. Her light at anchor is part of the mast; tied up she needs none. */
+const lampsOn: Shining[] = Array.from({ length: 7 }, () => ({ x: 0, y: 0, z: 0, size: 0.3, colour: COLOURS.round }))
+function ownLamps() {
+  if (!state.boat || (U.gain.value as number) <= 1.5 || !state.water || state.depths || damage.sunk) return 0; let n = 0
+  const put = (on: { heading: number; world: (x: number, y: number, z: number) => [number, number, number] }, lamp: Lamp, at: [number, number, number], size: number) => { const [x, y, z] = on.world(...at), dx = eye.x - x, dy = eye.y - y, dz = eye.z - z, off = 0.07 / Math.max(Math.hypot(dx, dy, dz), 0.1); if (!shows(lamp, (Math.atan2(eye.z - z, eye.x - x) - on.heading) * 57.2958)) return; const l = lampsOn[n++]; l.x = x + dx * off; l.y = y + dy * off; l.z = z + dz * off; l.size = size; l.colour = COLOURS[lamp] }
+  if (!ship.anchor.down && !ship.ropes.length) for (const k of KETCH_LAMPS) if (k.lamp !== 'steaming' || Math.abs(ship.throttle) > 0.02) put(ship, k.lamp, k.at, 0.33)
+  if (tinny.out) for (const k of TINNY_LAMPS) if (k.lamp === 'round' || tinny.place === 'manned') put(tinny, k.lamp, k.at, 0.2); return n
+}
 /** Puts the eye on board or behind her. Aboard, it leans and turns with her, right over if need be. */
 const aboard = new THREE.Quaternion(), glance = new THREE.Quaternion(), turnBy = new THREE.Euler(), ahead = new THREE.Vector3()
 const onDeck = () => state.boat === 1 || state.boat >= 4, belowNow = () => state.boat === 5 && walk.below, WHEEL: [number, number, number] = [-1.8, 2.1, -0.54], BY_ROD: [number, number, number] = [-3.95, 2.45, 1.28]
@@ -389,17 +398,23 @@ function ride(dt = 0) {
   if (!state.boat) return; const off = ship.heading - behind; behind = dt ? behind + off * (1 - Math.exp(-dt / 1.6)) : ship.heading; const way = onDeck() ? ship.heading : behind
   if (inTinny()) { const [x, y, z] = tinny.world(-0.62, 1.06, 0.06); aboard.setFromEuler(turnBy.set(tinny.roll * 0.6, -tinny.heading, tinny.pitch * 0.6, 'YZX')).multiply(glance.setFromEuler(turnBy.set(look.pitch, look.yaw - Math.PI / 2, 0, 'YXZ'))); const d = ahead.set(0, 0, -1).applyQuaternion(aboard); eye.yaw = Math.atan2(-d.x, -d.z); eye.pitch = Math.asin(Math.min(Math.max(d.y, -1), 1)); eye.x = x; eye.y = y; eye.z = z; return }
   if (onDeck()) { aboard.setFromEuler(turnBy.set(ship.roll, -ship.heading, ship.pitch, 'YZX')).multiply(glance.setFromEuler(turnBy.set(look.pitch, look.yaw - Math.PI / 2, 0, 'YXZ'))); const d = ahead.set(0, 0, -1).applyQuaternion(aboard); eye.yaw = Math.atan2(-d.x, -d.z); eye.pitch = Math.asin(Math.min(Math.max(d.y, -1), 1)) } else { eye.yaw = -way - Math.PI / 2 + look.yaw; eye.pitch = look.pitch }
-  if (onDeck()) { const [x, y, z] = ship.world(...(state.boat === 5 ? walkEye() : state.boat === 4 ? BY_ROD : WHEEL)); eye.x = x; eye.y = y; eye.z = z } else { const c = Math.cos(eye.pitch), mid = state.boat === 3 ? 12 : 3; eye.x = ship.x - Math.cos(way) * mid + Math.sin(eye.yaw) * c * look.far; eye.z = ship.z - Math.sin(way) * mid + Math.cos(eye.yaw) * c * look.far; eye.y = Math.max(surface() + 1.5 - Math.sin(eye.pitch) * look.far, surface() + 0.8) }
+  if (onDeck()) { const [x, y, z] = ship.world(...(state.boat === 5 ? walkEye()   : state.boat === 4 ? BY_ROD : atHelm())); eye.x = x; eye.y = y; eye.z = z } else { const c = Math.cos(eye.pitch), mid = state.boat === 3 ? 12 : 3; eye.x = ship.x - Math.cos(way) * mid + Math.sin(eye.yaw) * c * look.far; eye.z = ship.z - Math.sin(way) * mid + Math.cos(eye.yaw) * c * look.far; eye.y = Math.max(surface() + 1.5 - Math.sin(eye.pitch) * look.far, surface() + 0.8) }
 }
 /** Where the eye is as she is walked through, in her own axes. */
-const walkEye = (): [number, number, number] => [walk.s - 6.7, walk.eye, walk.z]
+const walkEye = (): [number, number, number] => { const up = Math.cos(gait.phase * 2 * Math.PI) * 0.021 * gait.sway, out = Math.sin(gait.phase * Math.PI) * 0.016 * gait.sway; return [walk.s - 6.7 + shifted.x + Math.sin(look.yaw) * out, walk.eye + shifted.y + up, walk.z + shifted.z + Math.cos(look.yaw) * out] }
+/** A person on their feet: speed along and across her, how far through a step (each about 0.7 m), and how much the head moves with it. */
+const gait = { vs: 0, vz: 0, phase: 0, sway: 0 }, /** What is left of the move from one stand to the next, in her own axes. */ shifted = new THREE.Vector3(), atHelm = (): [number, number, number] => [WHEEL[0] + shifted.x, WHEEL[1] + shifted.y, WHEEL[2] + shifted.z]
+const atWheel = () => state.boat === 5 && walk.room.name === 'Cockpit' && Math.hypot(walk.s - 4.95, walk.z + 0.3) < 0.75
 const tellBelow = () => { say('W A S D walk, drag to look. Click a door, a lid or a locker to open it, or press O. K lights the lamps, N takes you up on deck, B goes back to the wheel.'); setTimeout(() => say(''), 9000) }
-const tellDeck = () => { say('W A S D walk, Shift hurries, drag to look. Step up on the cabin top or down into the cockpit, and on down the stairs to go below. N goes back to the wheel.'); setTimeout(() => say(''), 9000) }
+const tellDeck = () => { say('W A S D walk, Shift hurries, drag to look. Behind the wheel the seats step up to the side decks; ahead of it the stairs go below. N takes the wheel again.'); setTimeout(() => say(''), 9000) }
 walk.over = (s, z) => hull.over(s - 6.7, z)
 let barred = 0
 function stroll(dt: number) {
-  const on = (k: string) => +keys.has(k), f = on('KeyW') - on('KeyS') + on('ArrowUp') - on('ArrowDown'), s = on('KeyD') - on('KeyA') + on('ArrowRight') - on('ArrowLeft'), l = Math.hypot(f, s) || 1, v = (keys.has('ShiftLeft') ? 2 : 1) * 1.05 * dt / l, c = Math.cos(look.yaw), q = Math.sin(look.yaw)
-  walk.go((f * c + s * q) * v, (s * c - f * q) * v, dt, n => (hull.cabin?.uses.find(u => u.name === n)?.open ?? 1) > 0.6); hull.inside = belowNow(); hull.climbing = walk.room.name === 'Stairs'; const now = walk.below ? 5 : 7; if (boatBox.selectedIndex !== now) boatBox.selectedIndex = now
+  const on = (k: string) => +keys.has(k), f = on('KeyW') - on('KeyS') + on('ArrowUp') - on('ArrowDown'), s = on('KeyD') - on('KeyA') + on('ArrowRight') - on('ArrowLeft'), l = Math.hypot(f, s) || 1, climb = Math.abs(walk.rise), v = (keys.has('ShiftLeft') ? 1.8 : 1.1) * (climb > 0.06 ? Math.max(1 - climb * 2.6, 0.3) : 1) / l, c = Math.cos(look.yaw), q = Math.sin(look.yaw)
+  // Weight: it takes a moment to get going and to stop, a step up or down slows one, and the head goes with the feet.
+  const get = 1 - Math.exp(-dt * (f || s ? 6 : 9)), s0 = walk.s, z0 = walk.z; gait.vs += ((f * c + s * q) * v - gait.vs) * get; gait.vz += ((s * c - f * q) * v - gait.vz) * get; if (Math.hypot(gait.vs, gait.vz) < 0.02 && !f && !s) gait.vs = gait.vz = 0
+  walk.go(gait.vs * dt, gait.vz * dt, dt, n => (hull.cabin?.uses.find(u => u.name === n)?.open ?? 1) > 0.6); hull.inside = belowNow(); hull.climbing = walk.room.name === 'Stairs'; const now = walk.below ? 5 : 7; if (boatBox.selectedIndex !== now) boatBox.selectedIndex = now
+  if (dt > 0) { const went = Math.hypot(walk.s - s0, walk.z - z0), pace = went / dt; if (pace < Math.hypot(gait.vs, gait.vz) * 0.5) { gait.vs = (walk.s - s0) / dt; gait.vz = (walk.z - z0) / dt } gait.phase = (gait.phase + went / 0.7) % 2; gait.sway += (Math.min(pace / 1.1, 1.5) - gait.sway) * (1 - Math.exp(-dt * 6)) }
   if (walk.shut && state.time - barred > 1.5) { barred = state.time; const u = hull.cabin?.uses.find(u => u.name === walk.shut); if (u && !u.want) u.want = 1 }        // a shut door in the way opens
 }
 /** Opens or shuts what the eye is on. */
@@ -408,6 +423,7 @@ function touch(dx = 0, dy = 0) {
   u.want = u.want ? 0 : 1; say(`${u.want ? 'Opening' : 'Shutting'} ${u.name}.`); setTimeout(() => say(''), 2500)
 }
 function steer(dt: number) {
+  shifted.multiplyScalar(Math.exp(-dt * 4))
   if (state.boat === 5) { stroll(dt); return }
   if (inTinny()) { const on = (k: string) => +keys.has(k), t = tinny, h = on('KeyD') - on('KeyA') + on('ArrowRight') - on('ArrowLeft'); if (t.place !== 'manned') return; t.throttle = Math.min(Math.max(t.throttle + (on('KeyW') - on('KeyS')) * dt * 0.8, -1), 1); if (on('KeyX')) t.throttle = 0; if (h) { const was = t.helm; t.helm = Math.min(Math.max(was + h * dt * 1.4, -1), 1); if (was * t.helm < 0) t.helm = 0 } else if (on('KeyV')) t.helm -= Math.sign(t.helm) * Math.min(Math.abs(t.helm), dt * 2.4); return }
   const on = (k: string) => +keys.has(k); ship.throttle = Math.min(Math.max(ship.throttle + (on('KeyW') - on('KeyS')) * dt * 0.6, -1), 1); if (on('KeyX')) ship.throttle = 0; panel.ease((on('KeyE') - on('KeyQ')) * dt * 0.25)
@@ -437,7 +453,7 @@ setClear(+(q.get('clear') ?? 0) / 2)
 let seenWas: unknown = null, hourWas = 0
 function weatherNow(dt: number, hurry = 1) {
   const h = hourOf(state.clock), first = seenWas === null; if (h < hourWas - 0.01) skyJump = true; hourWas = h
-  if (state.clouds) { clouds.pace = Math.max(state.speed > 100 ? 12 : state.speed > 1 ? 4 : 1, hurry); clouds.update(base, storms(), h, shift(), eye, skyJump); clouds.flash(state.time, eye) } else (U.flash.value as THREE.Vector4).w = 0
+  if (state.clouds) { clouds.pace = Math.max(state.speed > 100 ? 12 : state.speed > 1 ? 4 : 1, hurry); clouds.update(base, storms(), h, shift(), eye, skyJump); clouds.flash(state.time, eye, renderer.toneMappingExposure) } else (U.flash.value as THREE.Vector4).w = 0
   cloudLight(first ? 1 : Math.min(dt * 1.5 * Math.min(state.speed, 4), 1)); skyJump = false; seenWas = clouds.seen
   const [x, z] = heading(here.from); rain.update(here.rain, [x * here.wind, z * here.wind], eye, dt, state.rain && !U.under.value); splash.update(here.rain, state.time, state.rain && state.water && !U.under.value, eye.y - surface())
 }
@@ -455,7 +471,7 @@ function place(budget: number) {
   if (Math.hypot(eye.x - origin.x, eye.z - origin.z) > 500) { origin.x = Math.round(eye.x); origin.z = Math.round(eye.z); U.origin.value.set(origin.x, origin.z) }
   camera.position.set(eye.x - origin.x, eye.y, eye.z - origin.z); if (onDeck()) camera.quaternion.copy(aboard); else camera.rotation.set(eye.pitch, eye.yaw, 0, 'YXZ'); hull.place(ship, origin.x, origin.z, eye.x, eye.z, state.boat > 0, camera.fov, renderer.domElement.height); rig(); if (wake) { wake.place(ship, eye.x, eye.z, origin.x, origin.z); wake.on.value = +(state.boat > 0 && state.wake) }
   water.position.set(camera.position.x, surface(), camera.position.z); field.place(eye.x, eye.z); if (pond && eye.y < 60) { pond.place(eye.x, eye.z, solids, fresh); fresh = false } harbour.showRopes(ship); potView.group.visible = state.water && !state.depths; if (potView.group.visible) potView.place(eye.x, eye.y, eye.z, origin.x, origin.z, surface(), bay.currents.flow(eye.x, eye.z, moment) as [number, number], camera.fov, renderer.domElement.height, pots.caught ? ship.world(-5.6, 0, 0) : null); harbour.place(eye.x, eye.z, eye.y, origin.x, origin.z, state.time, camera.fov, renderer.domElement.height, renderer.toneMappingExposure, here.wind); if (pond) pond.on.value = +(state.near && eye.y < 60 && !harbour.inside(eye.x, eye.z)); caustics.place(eye.x, eye.z, eye.yaw); sea.place(eye.yaw, eye.pitch, camera.aspect, camera.fov, onDeck() || inTinny() ? aboard : undefined, eye.y - surface()); if (Math.abs(eye.y - skyAt) > Math.max(20, skyAt * 0.15)) light()
-  if (state.traffic) traffic.update(state.clock, eye, windAt); else traffic.trains = []; field.trains?.follow(tail, state.boat && state.wake && state.water && !state.depths && tinny.out ? tail.lay(tinny.x, tinny.z, tinny.heading, eye.x, eye.z) : 0); others.place(traffic.list, traffic.trains, traffic.planes, eye.x, eye.y, eye.z, origin.x, origin.z, state.time, camera.fov, renderer.domElement.height, renderer.toneMappingExposure, surface(), base.cloud.base, base.cloud.cover, state.traffic && state.water && !state.depths)
+  if (state.traffic) traffic.update(state.clock, eye, windAt); else traffic.trains = []; field.trains?.follow(tail, state.boat && state.wake && state.water && !state.depths && tinny.out ? tail.lay(tinny.x, tinny.z, tinny.heading, eye.x, eye.z) : 0); others.place(traffic.list, traffic.trains, traffic.planes, eye.x, eye.y, eye.z, origin.x, origin.z, state.time, camera.fov, renderer.domElement.height, renderer.toneMappingExposure, surface(), base.cloud.base, base.cloud.cover, state.traffic && state.water && !state.depths, lampsOn, ownLamps())
   wild.place(life, eye.x, eye.z, origin.x, origin.z, state.time, camera.fov, renderer.domElement.height, (state.wild || state.boat > 0) && state.water && !state.depths && eye.y < 600, fishSeen(state.time)); tackle.place(holder(), origin.x, origin.z, fishing.state === 'away' ? null : hookAt, fishing.state === 'landed' ? 0 : fishing.line - Math.hypot(tackle.tip.x + holder().x - hookAt[0], tackle.tip.y - hookAt[1], tackle.tip.z + holder().z - hookAt[2]), camera.fov, renderer.domElement.height, state.boat > 0 && rodOut)
   city.place(origin.x, origin.z, eye.x, eye.z, hourOf(state.clock), camera.fov, renderer.domElement.height, renderer.toneMappingExposure); if (state.depths || !state.city) city.group.visible = false
   stars.look(camera.fov, renderer.domElement.height, state.time); marks.place(origin.x, origin.z, state.time, renderer.toneMappingExposure, lux); marks.group.visible = state.marks && !state.depths; wrecks.mesh.position.set(wrecks.x - origin.x, 0, wrecks.z - origin.z)
@@ -510,4 +526,4 @@ async function capture(name: string, at = 20, warm = 12) {
   const b = await new Promise<Blob | null>(r => renderer.domElement.toBlob(r, 'image/jpeg', 0.9))
   state.run = true; return (await fetch('/capture/' + name, { method: 'POST', body: b })).text()
 }
-Object.assign(window, { bay: { HIDE, gui, damage, plug, mendAll, tinny, useTinny, hoistTinny, pilot, walk, fishing, fishPanel, tackle, spot: () => spotNow, life, wild, traffic, others, pots, potView, useAnchor, cutFree, mirror, film, tieUp, harbour, city, town, ship, hull, wake, sail, launch, board, look, stars, clouds, rain, here: () => here, weather: () => weather, marks, pond, solids, model: bay, setClock, waiting, slow, moment: () => moment, capture, toWorld, floor, trees, forest, waves, field, caustics, U, setClear, sea, setSea, apply, sync, light, eye, state, setView, setTide, terrain, land, renderer, scene, camera, place, stats: () => ({ gpu, ready, tiles: land.count, draws: renderer.info.render.drawCalls, tris: renderer.info.render.triangles }) } })
+Object.assign(window, { bay: { day: () => day, storms: () => storms(), HIDE, gui, water, damage, plug, mendAll, tinny, useTinny, hoistTinny, pilot, walk, fishing, fishPanel, tackle, spot: () => spotNow, life, wild, traffic, others, pots, potView, useAnchor, cutFree, mirror, film, tieUp, harbour, city, town, ship, hull, wake, sail, launch, board, look, stars, clouds, rain, here: () => here, weather: () => weather, marks, pond, solids, model: bay, setClock, waiting, slow, moment: () => moment, capture, toWorld, floor, trees, forest, waves, field, caustics, U, setClear, sea, setSea, apply, sync, light, eye, state, setView, setTide, terrain, land, renderer, scene, camera, place, stats: () => ({ gpu, ready, tiles: land.count, draws: renderer.info.render.drawCalls, tris: renderer.info.render.triangles }) } })

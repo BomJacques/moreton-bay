@@ -94,7 +94,7 @@ export class Water {
   }
   /** Foam of breaking crests: remembered near the eye, worked out from the waves further off. */
   private whitecaps(f: Field, p: N, a: N, cm: N, foot: N, squeeze: N, lost: N, pool: N): N {
-    const c = f.caps!, k = c.near(p, foot) as N, near = max(a.x, a.y.mul(0.8)).mul(a.z.mul(0.65).add(0.62)), far = c.far(squeeze, sqrt(lost.x.add(lost.y).add(1e-6))).mul(smoothstep(0.02, 0.3, cm))
+    const c = f.caps!, k = c.near(p, foot) as N, near = max(a.x, a.y.mul(0.8)).mul(a.z.mul(0.65).add(0.62)), far = c.far(squeeze, sqrt(lost.x.add(lost.y).add(1e-6)), cm).mul(smoothstep(0.02, 0.3, cm))
     return mix(far, near, k).mul(c.on).mul(pool.oneMinus())
   }
   /** Rings where drops land, close to the eye. Further off rain only roughens the water. Size and number are estimated. */
