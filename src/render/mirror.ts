@@ -36,10 +36,12 @@ export class Mirror {
     return out
   }
   draw(r: THREE.WebGPURenderer, camera: THREE.Camera, on: boolean, things: { group: THREE.Object3D; on: boolean; level: number; at?: THREE.Vector3; reach?: number; high?: number; within?: number }[]) {
-    const list = things.filter(t => t.on && t.group.visible); this.on.value = +(on && list.length > 0); if (!this.on.value) return
+    const list = things.filter(t => t.on && t.group.visible), rooms = shared.boat?.cabin?.group; this.on.value = +(on && list.length > 0); if (!this.on.value) return
     this.frame(camera, list); const scale = list.some(t => t.within) ? this.scale * 0.75 : this.scale, w = Math.round(r.domElement.width * scale), h = Math.round(r.domElement.height * scale); if (this.target.width !== w || this.target.height !== h) { this.target.setSize(w, h); this.size.value.set(w, h) }
     const was = r.getRenderTarget(), alpha = r.getClearAlpha(), auto = r.autoClear; r.getClearColor(this.kept as N); r.setRenderTarget(this.target); r.setClearColor(this.black, 0); U.flip.value = 1; let first = true
+    const shown = rooms?.visible; if (rooms) rooms.visible = false
     for (const t of list) { U.plane.value = t.level; const back = t.within ? this.thin(t.group, camera, t.level, t.within) : []; r.autoClear = first; first = false; r.render(t.group as N, camera); for (const o of back) o.visible = true }
+    if (rooms) rooms.visible = shown!
     U.flip.value = 0; r.autoClear = auto; r.setRenderTarget(was); r.setClearColor(this.kept, alpha)
   }
 }

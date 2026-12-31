@@ -138,15 +138,16 @@ export const TOWNS = [
   { name: 'Gold Coast', x: 16000, z: 86000, people: 650000, size: 12000, colour: [1.15, 0.98, 0.75], cloud: 0.04 },
   { name: 'Sunshine Coast', x: -14000, z: -62000, people: 350000, size: 12000, colour: [1.2, 0.97, 0.68], cloud: 0.015 },
 ]
+/** The towns' light turned down from the sums, at the user's request: on the bay the nights are darker than they work out. */ const TOWN_GLOW = 0.4, TOWN_CLOUD = 0.35
 const spreads = TOWNS.map(() => uniform(2))       // how quickly each glow fades to the sides
 const glows = TOWNS.map(() => uniform(new THREE.Vector4(0, 1, 0, 5)))      // way there (x, z), brightness at the horizon in cd/m2, how tightly it hugs the horizon
 /** How strongly each town glows from here. Walker's law: 45 degrees up towards a town, its glow against a natural sky is 0.01 x people x km^-2.5 (1977, from memory). The shape around that is estimated. */
 export function seeTowns(x: number, z: number) {
-  TOWNS.forEach((t, i) => { const dx = t.x - x, dz = t.z - z, d = Math.max(Math.hypot(dx, dz), 1), km = Math.hypot(d, t.size) / 1000, tight = 2.5 + km / 8, up = Math.exp(-0.707 * tight) + 0.12 * Math.exp(-0.85); { const w = Math.min(Math.atan2(t.size, d) * 0.7 + 0.1, 2); spreads[i].value = 1 / (w * w) } glows[i].value.set(dx / d, dz / d, 0.01 * t.people * km ** -2.5 * NIGHT / up, tight * 1.6 + 1) })
+  TOWNS.forEach((t, i) => { const dx = t.x - x, dz = t.z - z, d = Math.max(Math.hypot(dx, dz), 1), km = Math.hypot(d, t.size) / 1000, tight = 2.5 + km / 8, up = Math.exp(-0.707 * tight) + 0.12 * Math.exp(-0.85); { const w = Math.min(Math.atan2(t.size, d) * 0.7 + 0.1, 2); spreads[i].value = 1 / (w * w) } glows[i].value.set(dx / d, dz / d, TOWN_GLOW * 0.01 * t.people * km ** -2.5 * NIGHT / up, tight * 1.6 + 1) })
 }
 const townGlow = (dir: N): N => { let g: N = vec3(0); const y = dir.y.max(0), len = dir.xz.length().max(1e-4), wide = exp(y.mul(-1.2)).mul(0.05) as N; TOWNS.forEach((t, i) => { const q = glows[i] as N; g = g.add((vec3(...t.colour as [number, number, number]) as N).mul(q.z).mul(exp(y.negate().mul(q.w)).add(wide)).mul(exp(dot(dir.xz, q.xy).div(len).oneMinus().mul((spreads[i] as N).negate().mul(1.6)).mul(len)).mul(0.97).add(0.03))) }); return g.mul(U.towns) }
 /** Light that towns throw up on a cloud over this place, world metres. */
-export const underTowns = (xz: N): N => { let g: N = vec3(0); for (const t of TOWNS) { const d = xz.sub(vec2(t.x, t.z)).div(t.size) as N; g = g.add((vec3(...t.colour as [number, number, number]) as N).mul(t.cloud).mul(dot(d, d).add(1).pow(-1.5))) } return g.mul(U.towns) }
+export const underTowns = (xz: N): N => { let g: N = vec3(0); for (const t of TOWNS) { const d = xz.sub(vec2(t.x, t.z)).div(t.size) as N; g = g.add((vec3(...t.colour as [number, number, number]) as N).mul(t.cloud * TOWN_CLOUD).mul(dot(d, d).add(1).pow(-1.5))) } return g.mul(U.towns) }
 /** Sky brightness in a direction, without the sun's disc. */
 export const sky = (dir: N): N => (texture(skyTex, vec2(around(dir).mul(SKY_W - 1).add(0.5).div(SKY_W), row(dir.y))) as N).level(0).rgb.add(townGlow(dir))
 /** The sky with its clouds. blur: how many times to halve the sharpness. */

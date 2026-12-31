@@ -29,7 +29,7 @@ export class Wake {
   private shape: N = uniformArray(Array.from({ length: SHAPE }, () => new THREE.Vector2()))                 // half breadth and depth of the hull's body, stern to bow
   private sit: N = uniform(new THREE.Vector4()); private world: N = uniform(new THREE.Vector2()); private move: N = uniform(new THREE.Vector4())       // move: hull's speed forward, sideways, turning; crossflow
   /** Her stern beyond the waterline: length, half width at its end, height of its bottom there. How fast the water climbs her side, m/s, in the middle and its change along and across her. */ private tail: N = uniform(new THREE.Vector3(0.01, 0.5, 9)); private dive: N = uniform(new THREE.Vector3()); private sat = [0, 0, 0]
-  /** Her bow wave: how high it climbs in metres, how far aft of the stem it stands highest, how white it is, and how far the pattern in it has run. */ private prow: N = uniform(new THREE.Vector4()); private ran = 0
+  /** Her bow wave: how high it climbs in metres, how far aft of the stem it stands highest, how white it is, and how far the pattern in it has run. */ private prow: N = uniform(new THREE.Vector4()); private ran = 0; /** y: how white the water is torn along her sides in a sea or on a surf, 0 to 1. x: how rough the sea is to her. */ private rush: N = uniform(new THREE.Vector2()); private seaway = 0
   private jet: N = uniform(new THREE.Vector4()); private screw: N = uniform(new THREE.Vector4()); private ground: N = uniform(new THREE.Vector4(9, 0, 0, 0))      // jet: added speed, way it points (body x, z), load; screw: place, depth, size, height over the bed; ground: depth, mud, scrape, weight on it
   /** How much harder her bow drives the water aside than the rest of her, for the waves that spread out in a V behind her. Set by eye. */ private plough: N = uniform(0.5)
   private draft: N = uniform(1.6); /** 1 while she stands up; the shape she presses into the water is an upright boat's. */ private stands: N = uniform(1); private deep: N = uniform(8); private dt: N = uniform(1 / 60); private wipe: N = uniform(1); private time: N = uniform(0)
@@ -79,13 +79,14 @@ export class Wake {
     this.stepWaves.push(Fn(() => { const f = relW(inWindow(0)).sub(this.lead[1]).div(DF) as N, o = floor(f.add(this.base[1])) as N, inIt = step(1, min(min(f.x, f.y), min(float(M - 2).sub(f.x), float(M - 2).sub(f.y)))), t = (textureLoad(this.wash, ivec2(wrap(o.x.toInt()), wrap(o.y.toInt()))) as N).y.mul(inIt); Z.element(id).assign(back.element(id).mul(exp(smoothstep(0.012, 0.3, t).mul(this.dt).mul(-0.45)))) })().compute(cells))
     // Drawn height: the steady hollow the hull itself fills is taken out, so the water meets her side.
     this.stepWaves.push(Fn(() => {
-      const y = (i: number, j: number): N => { const o = at(i, j), w = inWindow(0).add(vec2(i, j)); return Z.element(o).x.add(this.head(body(relW(w)))) }
+      const y = (i: number, j: number): N => { const o = at(i, j), w = inWindow(0).add(vec2(i, j)); return this.clear(Z.element(o).x.add(this.head(body(relW(w)))), body(relW(w))) }
       const p = body(relW(inWindow(0))), h = y(0, 0).toVar(), sx = y(1, 0).sub(y(-1, 0)).div(2 * DW), sz = y(0, 1).sub(y(0, -1)).div(2 * DW)
       ;(storageTexture as N)(this.waves, uvec2(ci, cj), vec4(h, sx, sz, this.inside(p, -0.35).mul(this.stands))).toWriteOnly().toStack()
     })().compute(cells))
     // ---- Wash. State: surface current east and south, strength of its turbulence (m/s), foam. Beside it silt in mg/L.
     const S0 = buf(4), S1 = buf(4), T0 = buf(1), T1 = buf(1), P = buf(1), D = buf(2), relF = (w: N): N => w.mul(DF).add(this.lead[1])
     const hash = (q: N, k: number): N => fract(sin(dot(q, vec2(127.1 + k, 311.7 - k * 3))).mul(43758.5453))
+    const abs0q = (w: N): N => w.add(this.base[1])
     /** Water welling up: patches that rise, spread and die. x: how hard, less the slow sinking between them; y: height of the dome, flat on top with a steep rim; z: the ring round it, where froth gathers. */
     const boils = (w: N): N => {
       const push = this.jet.w, abs0 = w.add(this.base[1]) as N; let up: N = float(0), dome: N = float(0), ring: N = float(0)
@@ -119,7 +120,15 @@ export class Wake {
         u.assign(mix(u, want, smoothstep(0.04, 0.5, v).mul(0.12)))
         const boil = boils(w).toVar() as N, broad = max(s1, 0).mul(0.09).add(P0.z.mul(0.5)).add(0.2) as N, churn = core.mul(exp(l.mul(l).div(broad.mul(broad).mul(2)).negate())).mul(top.mul(0.7).add(0.3)).mul(smoothstep(14, 5, s1)).toVar() as N
         turb.assign(max(turb, churn.mul(boil.y.mul(1.3).add(0.3)).mul(0.75).min(0.7)))     // the churned water is wider than the stream that drives it
-        foam.assign(max(foam, smoothstep(0.1, 1.3, churn).mul(J.w.mul(0.6).add(0.4)).mul(boil.z.mul(0.6).add(boil.y.mul(0.4)).add(0.12)).mul(1.05).min(0.65)))        // bubbles come up with the boils: broken froth, never a solid white stream
+        foam.assign(max(foam, smoothstep(0.1, 1.3, churn).mul(J.w.mul(0.6).add(0.4)).mul(boil.z.mul(0.6).add(boil.y.mul(0.4)).add(0.12)).mul((this.rush.x as N).mul(1.6).add(1.05)).min((this.rush.x as N).mul(0.25).add(0.65))))        // in a sea the propeller comes near the surface and beats more air in. Bubbles come up with the boils: broken froth, never a solid white stream
+        // Hard astern the stream runs forward under her, splits on the keel and comes up along both sides and ahead of the bow, boiling (user). How it divides is estimated.
+        const back = step(0.5, J.y).mul(smoothstep(0.12, 0.7, J.w)).toVar() as N; If(back.greaterThan(0), () => {
+          const ahead = b.x.sub(wide.x.add(0.6)) as N, zone = max(this.inside(b, 1.2).mul(hull.oneMinus()).mul(smoothstep(wide.x.negate().mul(0.8), wide.x.mul(0.6), b.x)).mul(0.8), exp(ahead.sub(0.6).div(3.4).pow(2).add(b.y.div(2.3).pow(2)).negate()).mul(hull.oneMinus())).mul(back).toVar() as N
+          turb.assign(max(turb, zone.mul(boil.y.mul(1.4).add(0.25)).mul(0.7).min(0.65))); foam.assign(max(foam, zone.mul(boil.z.mul(0.7).add(boil.y.mul(0.9)).add(0.3)).min(0.8))); u.assign(mix(u, out(vec2(0.9, b.y.sign().mul(0.5))), zone.mul(0.06)))
+        })
+        // In a sea she works harder: driving down into a wave, or carried along by one faster than her engine can push her, she tears the water white along both sides and leaves a broad broken wake (user).
+        const rush = this.rush as N, band = this.inside(b, 1.1).mul(hull.oneMinus()).mul(smoothstep(wide.x.mul(1.05), wide.x.mul(0.3), b.x)).toVar() as N, tailEnd = exp(b.x.add(wide.x.add(1.2)).div(1.5).pow(2).add(b.y.div(wide.y).pow(2)).negate()) as N, torn = max(band.mul(0.8), tailEnd).mul(rush.y).mul(hash(floor(abs0q(w).div(5)), 3).mul(0.7).add(0.45)).toVar() as N
+        foam.addAssign(torn.mul(HF * 6)); turb.assign(max(turb, torn.mul(0.45)))
         // Foam where her own waves stand too steep to hold together, close to her.
         const o = rel.sub(this.lead[0]).div(DW).add(this.base[0]).add(0.5), wv: N = textureLoad(this.waves, ivec2(wrap(floor(o.x).toInt()), wrap(floor(o.y).toInt()))), steep = wv.yz.length()
         const spill = smoothstep(0.34, 0.8, steep).mul(this.inside(b, 1.5)).mul(smoothstep(0.8, 2.2, speed)).toVar(); foam.addAssign(spill.mul(HF * 1.3)); turb.assign(max(turb, spill.mul(0.22)))
@@ -129,9 +138,9 @@ export class Wake {
         // Where she comes down, the water squeezed out along her side breaks into froth: a band against the plating, stern and all, as wide as she is quick.
         const climb = this.dive.x.add(this.dive.y.mul(b.x)).add(this.dive.z.mul(b.y)) as N, rim = max(this.inside(b, 0.5).mul(hull.oneMinus()), smoothstep(0.02, 0.25, this.stern(b, 0.55))) as N, beaten = smoothstep(0.35, 1.5, climb).mul(rim).toVar() as N; foam.addAssign(beaten.mul(HF * 3.5)); turb.assign(max(turb, beaten.mul(0.2)))
         // On the bed: the same jet, seen at the depth of the bottom, and the water squeezed out between keel and mud when there is little of it (how fast it runs there is estimated).
-        const low = core.mul(across).mul(exp(P0.w.mul(P0.w).div(two).negate())).mul(smoothstep(28, 18, s1)), g = this.ground, squeeze = exp(g.x.sub(this.draft).max(0).div(-0.7)) as N, drag = speed.mul(squeeze).mul(hull) as N, tau = low.mul(low).mul(0.5 * 1025 * 0.01).add(drag.mul(drag).mul(0.5 * 1025 * 0.004)), share = g.y.mul(0.9).add(0.1)
+        const low = core.mul(across).mul(exp(P0.w.mul(P0.w).div(two).negate())).mul(smoothstep(28, 18, s1)), g = this.ground, squeeze = exp(g.x.sub(this.draft).max(0).div(-0.7)) as N, drag = speed.mul(squeeze).mul(hull) as N, tau = low.mul(low).mul(0.5 * 1025 * 0.01).add(drag.mul(drag).mul(0.5 * 1025 * 0.004)), share = g.y.mul(0.985).add(0.015)/* clean sand drops straight back */
         silt.addAssign(max(tau.div(MUD.hold).sub(1), 0).mul(SCOUR * 1000 * HF).div(max(g.x, 0.5)).mul(share).min(12))
-        silt.addAssign(smoothstep(0.75, 0.2, abs(b.y)).mul(step(abs(b.x), wide.x)).mul(g.z.min(1.2)).mul(g.y.mul(260).add(40)).mul(HF))
+        silt.addAssign(smoothstep(0.75, 0.2, abs(b.y)).mul(step(abs(b.x), wide.x)).mul(g.z.min(1.2)).mul(g.y.mul(290).add(10)).mul(HF))
       })
       // Turbulence dies the slower the weaker it is. Foam goes fast while it is thick, then thins to lace and is gone within about twenty seconds (estimated, and set with the user). Silt sinks: sand in a minute or two, mud over hours.
       turb.assign(turb.div(turb.mul(HF * 0.11).add(1)).sub(HF * 0.0004).max(0)); foam.assign(foam.mul(smoothstep(0.1, 0.5, foam).mul(-HF * 0.38).add(1 - HF * 0.11)).sub(HF * 0.006).max(0)); u.mulAssign(exp(turb.mul(0.2).add(0.018).mul(-HF)))
@@ -153,6 +162,8 @@ export class Wake {
       put(this.wash, vec4(s.w, s.z, T0.element(id), max(meet, 0))); put(this.swirl, vec4(y(1, 0).sub(y(-1, 0)).div(2 * DF), y(0, 1).sub(y(0, -1)).div(2 * DF), s.x, s.y).add(vec4(ring, 0, 0)))
     })().compute(cells))
   }
+  /** Under way the water leaves her at the end of her waterline and passes just under her counter (the user): her own stern wave is held below the plating there and rises behind it. Set by eye; the waves of the sea itself are not touched. */
+  private clear = (h: N, b: N): N => { const past = b.x.negate().sub(this.half.x) as N, m = smoothstep(-1.6, 0, past).mul(smoothstep(this.tail.x.add(1.7), this.tail.x.add(0.2), past)).mul(smoothstep(this.tail.y.add(1.1), this.tail.y.add(0.2), abs(b.y))).mul(smoothstep(0.6, 2, this.move.x)) as N; return h.sub(h.add(0.05).max(0).mul(m)) }
   private hullAt = (x: N): N => { const t = x.div(this.half.x).mul(0.5).add(0.5).mul(SHAPE - 1).clamp(0, SHAPE - 1.001) as N, i = floor(t).toInt() as N; return mix(this.shape.element(i), this.shape.element(i.add(1)), fract(t)) }
   /** 1 inside the hull's outline grown by so many metres, 0 outside; body axes. */
   inside = (b: N, grow: number): N => { const w = this.hullAt(b.x).x as N, g = float(grow); return smoothstep(0.28, -0.28, max(abs(b.y).sub(w.add(g)), abs(b.x).sub(this.half.x.add(g)))) }
@@ -198,7 +209,8 @@ export class Wake {
   washAt = (p: N): N => this.read(this.wash, 1, DF, p)
   /** Share of the waves left where her wash has churned the water. Turbulence drains short waves; up to 0.6 lost straight astern, easing off as the churning dies. The amount is estimated. */
   /** Not beside or under her, though: she floats on the whole wave, and a crest drawn lower than the one that lifts her would leave her rudder hanging in the air. It comes in over the first few metres clear of her. */
-  flatten = (p: N): N => { const d = p.sub(this.at) as N, b = vec2(d.x.mul(this.way.x).add(d.y.mul(this.way.y)), d.y.mul(this.way.x).sub(d.x.mul(this.way.y))) as N, clear = vec2(abs(b.x).sub(this.half.x.add(1.8)).max(0), abs(b.y).sub(this.half.y).max(0)).length() as N; return smoothstep(0.012, 0.22, this.washAt(p).y).mul(smoothstep(0.3, 6, clear)).mul(-0.6).add(1) }
+  /** H: how high the waves are there. It takes a third of a metre at most: churned water stops small waves, not a storm sea. Taking the same share of every wave cut a trench with a cliff beside it behind her in heavy weather. */
+  flatten = (p: N, H: N): N => { const d = p.sub(this.at) as N, b = vec2(d.x.mul(this.way.x).add(d.y.mul(this.way.y)), d.y.mul(this.way.x).sub(d.x.mul(this.way.y))) as N, clear = vec2(abs(b.x).sub(this.half.x.add(1.8)).max(0), abs(b.y).sub(this.half.y).max(0)).length() as N; return smoothstep(0.012, 0.22, this.washAt(p).y).mul(smoothstep(0.3, 6, clear)).mul(min(0.6, float(0.33).div(max(H, 0.05)))).mul(-1).add(1) }
   /** Slope of the domes over boils, and the surface current. */
   swirlAt = (p: N): N => this.read(this.swirl, 1, DF, p)
   take(b: Vessel) {
@@ -221,7 +233,9 @@ export class Wake {
     { const v = this.dive.value, q = Math.min(dt / 0.08, 1), rate = (i: number) => first ? 0 : Math.min(Math.max((b.sit[i] - this.sat[i]) / Math.max(dt, 1e-3), -4), 4); v.set(v.x + (rate(0) - v.x) * q, v.y + (rate(1) - v.y) * q, v.z + (rate(2) - v.z) * q); this.sat = [...b.sit] }
     // Height of a ship's bow wave, from her speed, how blunt her waterline is and how deep she sits: Noblesse and others, 2008. About a quarter of it is used, as the grid already holds some and the full height looked too fierce for her (user). A bow that is driving down throws more; one that is lifting clear throws none.
     { const speed = Math.max(b.u, 0), sq = speed * speed / G, F = speed / Math.sqrt(G * d.draft), angle = Math.atan2(d.plan(0.72) * d.beam / 2 * 0.95, d.waterline / 2 * 0.28), plunge = Math.min(Math.max(b.plunge, -1), 1.6), bow = b.sit[0] + b.sit[1] * d.waterline * 0.42, held = Math.min(Math.max((bow + 0.55) / 0.5, 0), 1)
-      const high = Math.min(2.2 / (1 + F) * Math.tan(angle) / Math.cos(angle) * sq * 0.24 * (1 + 0.3 * plunge), 0.22) * held, ease = first ? 1 : Math.min(dt / 0.15, 1), P = this.prow.value; P.x += (high - P.x) * ease; P.y = Math.min(Math.max(1.1 / (1 + F) * sq, 0.25), 1.4); P.z = Math.min(Math.max((speed - 1.5) / 1.8, 0), 1) * held; this.ran = (this.ran + speed * 4 * dt) % 6283.185; P.w = this.ran }
+      // How lively the sea under her is, from how fast she and the water meet, remembered for some seconds. On a flat day it is nothing and her bow wave stays as gentle as the user knows it; in a sea it stands higher, most as she drives down.
+      const lively = Math.min(Math.max((Math.abs(b.plunge) + Math.abs(b.vy) - 0.25) / 0.8, 0), 1); this.seaway = first ? 0 : Math.max(lively, this.seaway * Math.exp(-dt / 6)); const surf = Math.min(Math.max((speed - 4.15) / 1, 0), 1), work = Math.min(this.seaway * Math.min(speed / 3, 1) * (0.55 + 0.6 * Math.max(plunge, 0)) + surf, 1); this.rush.value.set(this.seaway, work)
+      const high = Math.min(2.2 / (1 + F) * Math.tan(angle) / Math.cos(angle) * sq * 0.24 * (1 + 0.3 * plunge) * (1 + 1.6 * this.seaway * Math.max(plunge + 0.4, 0) + 1.2 * surf), 0.22 + 0.4 * Math.max(this.seaway, surf)) * held, ease = first ? 1 : Math.min(dt / 0.15, 1), P = this.prow.value; P.x += (high - P.x) * ease; P.y = Math.min(Math.max(1.1 / (1 + F) * sq, 0.25), 1.4); P.z = Math.min(Math.max((speed - 1.5) / 1.8, 0), 1) * held * (1 + 0.5 * work); this.ran = (this.ran + speed * 4 * dt) % 6283.185; P.w = this.ran }
     const e = this.ramp, u = b.u - (flow[0] * ch + flow[1] * sh), v = b.v - (-flow[0] * sh + flow[1] * ch), P = d.propeller, astern = b.jet < 0, turn = astern ? 0 : b.rudder * 0.75, dir = astern ? 1 : -1
     this.way.value.set(ch, sh); this.world.value.set(b.x, b.z); this.sit.value.set(b.sit[0], b.sit[1], b.sit[2], e * e * (3 - 2 * e) * (this.stands.value = Math.min(Math.max((Math.cos(b.roll) - 0.35) / 0.3, 0), 1))); this.move.value.set(u, v, b.r, 0); this.deep.value = Math.max(depth, 0.6); this.dt.value = dt; this.time.value = time % 5000
     this.jet.value.set(Math.abs(b.jet), dir * Math.cos(turn), Math.sin(turn), Math.min(Math.abs(b.jet) / 6, 1)); this.screw.value.set(P.x, P.depth, P.diameter, Math.max(depth - P.depth, 0.3)); this.ground.value.set(depth, mud, b.scrape, b.aground)

@@ -90,6 +90,16 @@ Labels: **photo** (seen), **scaled** (measured off a photo, rough), **remembered
 - Behind it, pale blue cabin top with white margins. A rail or track runs across it, with a multi-part rope tackle on the starboard side, probably the mainsheet (guess).
 - A second, higher frame stands over the aft end, on posts: an awning or gantry (guess). Later photos show a grey awning on posts over the cockpit. Neither is modelled, as earlier photos do not have it.
 
+## Changed on 31 December 2026
+- **The wheelhouse walls stand flush with the raised cabin that has the port holes**: the user remembered it so, and the photos taken from the bow agree.
+- Exhaust and waste outlets side by side on the port side, at the waterline by the middle of the cockpit. The exhaust spits water under motor, with thin white smoke (user).
+- The rails tremble near full revs (user). The anchor is a plough (user). The rod stays stowed until it is called for.
+- Water on deck runs with her motion and leaves by the deck holes.
+- The tinny's outboard is a 6 hp Evinrude, dark blue, almost black (user). Her size and shape are estimated.
+- **The engine sits down in the keel** (user): one steps down about a foot to a place to stand, and the engine is let into the keel some more from there; it was super tight (all **remembered**). How much more, 0.19 m, is **estimated**: the hull's shape allows no more at the engine's after end. The tanks and batteries that crowd it are **invented**.
+- **The after hatch has a slatted timber top** like the cockpit seats (user).
+- **Walking on deck:** where one can stand is worked out from the model by `tools/bake_deck.ts` (20 square metres), so masts, vents and posts are in the way as they should be. One stoops under the booms.
+
 ## Sails (photo)
 - She did sail: the mainsail is seen fully set.
 - Under sail in the video she carries main, a sail hanked with clips to an inner stay, and the big rolled headsail with a blue edge strip ahead of it.
@@ -121,6 +131,18 @@ Labels: **photo** (seen), **scaled** (measured off a photo, rough), **remembered
 - By hand, in the Sailing panel: each sail's rope and how much of it is up, or Q and E for all ropes at once. The crew steps back from whichever job is taken over. A rope only limits how far a sail swings out; with too much of it the sail streams and shakes, with too little the flow lets go and it stalls. Across 14 knots of wind: crew 5.8 knots, all hauled in 3.8, all let right out 4.5.
 - With no way on and the engine out of gear the wheel does nothing. She is launched moving with the tide, so a tide alone puts no flow past the rudder. Wind and waves can still swing her slowly.
 - Left out: the sails do not slow the wind behind her, and the wind on them is steady, without the gusts seen on the water.
+
+## Below deck (31 December 2026)
+![](docs/below-saloon.jpg)
+
+The layout is the user's own, made with GPT: saloon with dinette and sofa, freezer, galley, engine room, passage, wet room, after cabin, forward head and V berths. It was fitted to this hull (`src/render/rooms.ts`), so its sizes are **estimated** like the rest of her. Sectional drawings to scale: `docs/drawings/ketch-sections.pdf`, made from the model by `tools/drawings.ts`. Single parts, 17 sheets with sizes: `docs/drawings/ketch-details.pdf`.
+- **Galley sink:** on the after wall, facing the bow (**remembered**, 31 December 2026). Its sizes, tap and the locker under it are **estimated**.
+- **Where it clashes:** the galley and wet room need head height where the cockpit's port seat and sole are. The program shows one or the other, by where the eye is. Drawings I and J show both, the cockpit in red.
+- **Calculated beforehand:** how daylight from each port hole and the light of each lamp spreads (`tools/bake_cabin.ts`, about 3.5 minutes; run it again after changing the rooms). **Live:** sun through the real openings only (port holes, the way down, the after hatch), day and night, and the sun thrown up off the ripples on to the ceiling, in the pattern the waves make. That pattern is not drawn with the WebGL2 fallback.
+- **For the look only:** a little extra daylight when the rooms are seen from outside. Lamp strengths are estimated.
+- **Port hole windows:** each opens inward and is held shut by two screw clamps with black knobs shaped like three-pointed stars (**remembered**, 31 December 2026). They hang from the top edge, with the clamps at the foot (**confirmed by the user**). All their sizes (knobs 40 mm across) are **estimated**. The aftmost one on each side lies behind a wall and has fixed glass.
+- Port holes are real holes with glass in them. Doors, lids and hatches open.
+- **Kept out:** the sea, spray and sea floor are not drawn inside the hull. Checked with the water, then the sea floor, switched on and off in the same frozen picture, in nine views down below, heeled to 35 degrees and pitched to 14: at most 0.05% of the dots differ. Below deck the sea floor is not drawn at its refracted height, because in shallow water that lifted it through the cabin floor. `tools/check_cabin.ts` looks for parts that clip.
 
 ## Would help most
 1. Any photo of her out of the water from the side or stern.

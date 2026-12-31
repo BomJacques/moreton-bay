@@ -107,6 +107,13 @@ export function gustTile(seed = 5): Float32Array {
   }
   let m = 0, s = 0; for (const v of out) m += v / out.length; for (const v of out) s += (v - m) ** 2 / out.length; s = Math.sqrt(s); return out.map(v => (v - m) / s)
 }
+/** How deep the lulls between gusts go, against how high the gusts do. In light air the wind dies away altogether and leaves glassy patches; a strong wind never lets go like that. Estimated. */
+export const lullAt = (wind: number) => 1 - 0.6 * smooth(3, 7, wind)
+/** The gust at a place as a share of the steady wind, from the tile: patches of T / 12 metres and finer ones across them, each carried along by so much. */
+export function puff(noise: Float32Array, T: number, strength: number, lull: number, x: number, z: number, ax: number, az: number, bx: number, bz: number): number {
+  const read = (u: number, v: number) => { const a = (u - Math.floor(u)) * GN - 0.5, b = (v - Math.floor(v)) * GN - 0.5, i = Math.floor(a), j = Math.floor(b), f = a - i, g = b - j, at = (p: number, q: number) => noise[((j + q + GN) % GN) * GN + (i + p + GN) % GN]; return (at(0, 0) * (1 - f) + at(1, 0) * f) * (1 - g) + (at(0, 1) * (1 - f) + at(1, 1) * f) * g }
+  const g = read((x - ax) / T, (z - az) / T) * 0.8 + read((z - bx) * 3.7 / T, (-x - bz) * 3.7 / T) * 0.45; return Math.max(1 + Math.max(g, g * lull) * strength, 0.05)
+}
 /** Where low cloud sits: a repeating tile of lumps in clusters. Values are evenly spread from 0 to 1, so the part above (1 - cover) covers exactly that share of the sky. */
 export const CN = 512, CLOUD_TILE = 46000
 export function cloudTile(seed = 11): Float32Array {

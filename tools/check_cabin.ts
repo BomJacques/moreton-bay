@@ -1,0 +1,31 @@
+// Looks for clipping below deck: node tools/check_cabin.ts
+// From every place where one can stand, rays go out all ways. Listed: parts of the boat that stick into a room, pairs of surfaces that lie in nearly the same plane and flicker, rays that find no surface at all, and lining that the sea could be drawn on.
+import { buildRooms, PORTS, portY } from '../src/render/rooms.ts'
+import { buildKetch } from '../src/render/ketch.ts'
+import { ROOMS, TALL, floorOf } from '../src/sim/below.ts'
+import { STERN } from '../src/sim/ketch.ts'
+const R = buildRooms(), g = R.geometry, tri: number[] = [], tag: string[] = [], own: number[] = []
+const KIND = ['paint', 'carpet', 'wood', 'cloth', 'metal', 'china', 'rubber', 'glass', 'linen', 'engine', 'rug', 'badge']
+{ const P = g.attributes.position.array, F = g.attributes.feel.array, C = g.attributes.paint.array, I = g.index!.array
+  for (let t = 0; t < I.length; t += 3) { const k = F[I[t] * 3 + 1], e = k ? R.parts[k - 1].elements : null; for (let q = 0; q < 3; q++) { const i = I[t + q] * 3, x = P[i], y = P[i + 1], z = P[i + 2]; tri.push(...(e ? [0, 1, 2].map(r => e[r] * x + e[4 + r] * y + e[8 + r] * z + e[12 + r]) : [x, y, z])) } const o = I[t] * 3; tag.push(KIND[F[o]] + (k ? ` moving ${k}` : '') + ' #' + [0, 1, 2].map(i => Math.round(C[o + i] * 99)).join('.')); own.push(1) }
+  const b = buildKetch().body, p = b.attributes.position.array, f = b.attributes.feel.array, c = b.attributes.paint.array, J = b.index!.array, w = f.length / (p.length / 3)
+  for (let t = 0; t < J.length; t += 3) { const part = f[J[t] * w + 2]; if (part >= 1 && part < 15.5 || part > 15.5) continue; const o = J[t] * 3; if ([0, 1, 2].every(k => p[J[t + k] * 3 + 1] > 1.75)) continue; for (let q = 0; q < 3; q++) tri.push(p[J[t + q] * 3], p[J[t + q] * 3 + 1], p[J[t + q] * 3 + 2]); tag.push(`boat ${f[J[t] * w].toFixed(2)} #` + [0, 1, 2].map(i => Math.round(c[o + i] * 99)).join('.')); own.push(0) } }
+const N = own.length, T = Float64Array.from(tri), H = 0.25, grid = new Map<number, number[]>(), key = (a: number, b: number, c: number) => ((a + 64) * 64 + b + 16) * 64 + c + 16
+for (let t = 0; t < N; t++) { const lo = [0, 1, 2].map(k => Math.floor((Math.min(T[t * 9 + k], T[t * 9 + 3 + k], T[t * 9 + 6 + k]) - 1e-4) / H)), hi = [0, 1, 2].map(k => Math.floor((Math.max(T[t * 9 + k], T[t * 9 + 3 + k], T[t * 9 + 6 + k]) + 1e-4) / H)); for (let a = lo[0]; a <= hi[0]; a++) for (let b = lo[1]; b <= hi[1]; b++) for (let c = lo[2]; c <= hi[2]; c++) { const k = key(a, b, c); let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(t) } }
+/** Every surface met along a ray, nearest first, as far as `most`. */
+function hits(o: number[], d: number[], most: number) {
+  const out: [number, number][] = [], seen = new Set<number>(), c = o.map(v => Math.floor(v / H)), s = d.map(Math.sign), next = d.map((v, i) => v ? ((c[i] + (v > 0 ? 1 : 0)) * H - o[i]) / v : 1e9), add = d.map(v => v ? H / Math.abs(v) : 1e9); let at = 0
+  while (at < most) { for (const t of grid.get(key(c[0], c[1], c[2])) ?? []) { if (seen.has(t)) continue; seen.add(t); const q = t * 9, ux = T[q + 3] - T[q], uy = T[q + 4] - T[q + 1], uz = T[q + 5] - T[q + 2], vx = T[q + 6] - T[q], vy = T[q + 7] - T[q + 1], vz = T[q + 8] - T[q + 2], px = d[1] * vz - d[2] * vy, py = d[2] * vx - d[0] * vz, pz = d[0] * vy - d[1] * vx, det = ux * px + uy * py + uz * pz; if (Math.abs(det) < 1e-12) continue; const f = 1 / det, sx = o[0] - T[q], sy = o[1] - T[q + 1], sz = o[2] - T[q + 2], u = (sx * px + sy * py + sz * pz) * f; if (u < -1e-6 || u > 1.000001) continue; const qx = sy * uz - sz * uy, qy = sz * ux - sx * uz, qz = sx * uy - sy * ux, v = (d[0] * qx + d[1] * qy + d[2] * qz) * f; if (v < -1e-6 || u + v > 1.000001) continue; const l = (vx * qx + vy * qy + vz * qz) * f; if (l > 1e-4) out.push([l, t]) }
+    const k = next[0] < next[1] ? next[0] < next[2] ? 0 : 2 : next[1] < next[2] ? 1 : 2; at = next[k]; if (out.some(h => h[0] < at - 0.02)) break; c[k] += s[k]; next[k] += add[k] }
+  return out.sort((a, b) => a[0] - b[0])
+}
+const slope = (t: number, d: number[]) => { const q = t * 9, u = [0, 1, 2].map(k => T[q + 3 + k] - T[q + k]), v = [0, 1, 2].map(k => T[q + 6 + k] - T[q + k]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1; return Math.abs((n[0] * d[0] + n[1] * d[1] + n[2] * d[2]) / l) }
+const bag = new Map<string, { n: number; at: number[][] }>(), note = (s: string, p: number[], w = 1) => { let b = bag.get(s); if (!b) bag.set(s, b = { n: 0, at: [] }); b.n += w; b.at.push(p) }; let rays = 0
+const mid = (a: number[]) => { a.sort((x, y) => x - y); return a[a.length >> 1] }
+for (const r of ROOMS) { if (r.deck || r.name === 'Stairs' || r.gate === 'the after hatch') continue; for (const [a, b] of [[0.15, 0.2], [0.85, 0.8], [0.5, 0.5]]) {
+  const s = r.s0 + (r.s1 - r.s0) * a, z = r.z0 + (r.z1 - r.z0) * b, f = floorOf(r, s), o = [s + STERN, f + Math.min(TALL, (r.roof ?? 9) - f - 0.12), z], M = 9000
+  for (let i = 0; i < M; i++) { const y = 1 - 2 * (i + 0.5) / M, q = Math.sqrt(1 - y * y), d = [Math.cos(i * 2.399963) * q, y, Math.sin(i * 2.399963) * q], h = hits(o, d, 14), w = 1; rays++
+    if (!h.length) { note(`${r.name}: nothing there`, [s + d[0] * 2, o[1] + d[1] * 2, z + d[2] * 2]); continue }
+    const [l, t] = h[0], p = [s + d[0] * l, o[1] + d[1] * l, z + d[2] * l]; if (!own[t]) { const pane = PORTS.some(([x, side]) => Math.abs(x - p[0]) < 0.22 && Math.abs(portY(x) - p[1]) < 0.2 && Math.sign(p[2]) === side); if (!pane) note(`${r.name}: sees ${tag[t]}`, p, w); continue }
+    const j = h.find(k => k[1] !== t && tag[k[1]] !== tag[t]); if (j && (j[0] - l) * slope(t, d) < (+(process.env.NEAR ?? 0.8)) / 1000 && slope(j[1], d) > 0.05 && Math.abs(slope(j[1], d) - slope(t, d)) < 0.05) note(`${r.name}: ${tag[t]} against ${tag[j[1]]}`, p) } } }
+console.log(`${N} triangles, ${rays} rays`); for (const [k, b] of [...bag].sort((a, b) => b[1].n - a[1].n).slice(0, +(process.argv[2] ?? 60))) console.log(String(b.n).padStart(5), k, ' about', [0, 1, 2].map(c => mid(b.at.map(p => p[c])).toFixed(2)).join(' '), ' from', [0, 1, 2].map(c => Math.min(...b.at.map(p => p[c])).toFixed(2)).join(' '), ' to', [0, 1, 2].map(c => Math.max(...b.at.map(p => p[c])).toFixed(2)).join(' '))

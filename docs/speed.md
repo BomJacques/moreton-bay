@@ -40,3 +40,24 @@ Same card and size. Readings of one picture differ by up to 1 ms.
 | Tangalooma, cyclone, from astern | 16.3 to 16.9: at the limit, 60 to 61 fps |
 
 What paid for the city: paint noise read from a stored block instead of worked out (about 3 ms), no light inside waves too far to be told apart (about 1 ms), and far detail left out. Before these it stood at 17 to 21 ms.
+
+## With the inside of the boat, tinny, wrecks and dolphins (0.5.0, 31 December 2026)
+Same card and size, reading by reading within 1 ms.
+
+| | ms |
+|---|---|
+| Mid-bay, sea breeze / cyclone, from astern | 15.2 / 16.1 |
+| Redcliffe, sea breeze, from astern | 14.7 |
+| Tangalooma, thunderstorms / cyclone, from astern | 14.8 / 15.3 |
+| Beside the Tangalooma Wrecks, from astern | 15.2 to 15.9 |
+| Below deck: mid-bay / everything alight, all doors open | 11.4 / 15.9 to 16.3 |
+| Below deck after the light and materials were reworked, sea breeze: middle reading in four rooms (readings from 9.9 to 16.3) | 12 to 13 |
+
+## With walking on deck, the tinny's wash and new textures below (0.5.1, 31 December 2026)
+| | ms |
+|---|---|
+| Mid-bay, sea breeze, from astern / at the wheel / walking on deck / below | 14.1 / 12.5 / 13.5 / 12.6 |
+| Redcliffe, sea breeze, from astern | 14.4 |
+| Mid-bay, cyclone, from astern | 15.1 |
+| From astern of the ketch, the tinny left lying off | 9.9 to 11.3 |
+| Four rooms below deck, middle readings | 10.3 to 11.3 |

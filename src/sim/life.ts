@@ -1,5 +1,6 @@
 // Birds and fish round the eye. No graphics. They live only near by: those left behind are taken away and others come in from out of sight. They keep their own pace however fast the clock runs.
 // Kinds and places follow what is seen on the bay; speeds, wingbeats, numbers and times under water are estimated (see DATA.md). Every one is made up.
+import { Dolphins } from './dolphins.ts'
 export type BirdKind = 'cormorant' | 'pelican' | 'gull' | 'tern' | 'swallow'
 export const BIRDS: BirdKind[] = ['cormorant', 'pelican', 'gull', 'tern', 'swallow']
 /** speed: cruising, m/s. beat: wingbeats a second. swing: how far the wings go up and down, radians. turn: sharpest turn, radians a second. shy: how near a boat may come, metres. */
@@ -16,14 +17,14 @@ export interface Drop { x: number; y: number; z: number; vx: number; vy: number;
 /** Small fish near the top, driven up from below, with terns over them. */
 export interface School { x: number; z: number; vx: number; vz: number; r: number; left: number; on: number }
 /** depth: metres of water at a place, less than 0 on land. day: 0 night to 1 full light. wind: m/s. */
-export interface Scene { x: number; z: number; depth: (x: number, z: number) => number; day: number; wind: number; from: number; rain: number; boat: { x: number; z: number; speed: number } | null }
+export interface Scene { x: number; z: number; depth: (x: number, z: number) => number; day: number; wind: number; from: number; rain: number; boat: { x: number; z: number; speed: number; /** Way she is heading, radians from east towards south. */ aim?: number } | null }
 export const MOST_RINGS = 12, MOST_DROPS = 240, G = 9.81, REACH = 900
 const TAU = Math.PI * 2, wrap = (a: number) => a - TAU * Math.round(a / TAU), clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), b)
 interface Party { id: number; kind: BirdKind; x: number; z: number; aim: number; high: number; job: 'pass' | 'flit' | 'feed' }
 export class Life {
-  birds: Bird[] = []; fish: Fish[] = []; rings: Ring[] = []; drops: Drop[] = []; school: School | null = null
+  birds: Bird[] = []; fish: Fish[] = []; rings: Ring[] = []; drops: Drop[] = []; school: School | null = null; dolphins: Dolphins
   private seed: number; private at = { x: 1e9, z: 1e9 }; private parties: Party[] = []; private next = 1; private wait = { pass: 5, school: 20, leap: 4 }; private look = 0; private shore = false; private rung = 0
-  constructor(seed = 7) { this.seed = seed }
+  constructor(seed = 7) { this.seed = seed; let own = seed * 7919 + 17; this.dolphins = new Dolphins(() => { own = (own * 1664525 + 1013904223) >>> 0; return own / 4294967296 }, { splash: (x, z, size, hard, vx, vz) => this.splash(x, z, size, hard, vx, vz), blow: (x, y, z, vx, vz) => this.blow(x, y, z, vx, vz) }) }
   private r = () => { this.seed = (this.seed * 1664525 + 1013904223) >>> 0; return this.seed / 4294967296 }
   private between(a: number, b: number) { return a + (b - a) * this.r() }
   private bird(kind: BirdKind, x: number, y: number, z: number, aim: number, party: number, slot: number, doing: Bird['doing'] = 'fly'): Bird { const b: Bird = { kind, x, y, z, aim, bank: 0, pitch: 0, phase: this.r() * TAU, beating: 1, fold: doing === 'sit' ? 1 : 0, vy: 0, doing, left: this.between(2, 14), party, slot, size: this.between(0.94, 1.06), tone: this.r() }; this.birds.push(b); return b }
@@ -32,19 +33,21 @@ export class Life {
     const ring = { x, z, age: 0, size: clamp(size * 0.5, 0.03, 0.4), hard, froth: clamp((hard - 0.35) * 1.4, 0, 1) }; if (this.rings.length < MOST_RINGS) this.rings.push(ring); else this.rings[this.rung = (this.rung + 1) % MOST_RINGS] = ring
     for (let n = Math.round(6 + hard * 26); n > 0 && this.drops.length < MOST_DROPS; n--) { const a = this.r() * TAU, up = this.between(0.7, 3) * Math.sqrt(hard), out = this.between(0.1, 0.9) * Math.sqrt(hard); this.drops.push({ x: x + Math.cos(a) * size * 0.3, y: 0.01, z: z + Math.sin(a) * size * 0.3, vx: Math.cos(a) * out + vx * 0.25, vy: up, vz: Math.sin(a) * out + vz * 0.25, size: 0.002 + 0.005 * this.r() ** 2 }) }
   }
+  /** A dolphin's breath: a short puff of fine drops, up and fanning out. */
+  blow(x: number, y: number, z: number, vx: number, vz: number) { for (let n = 34; n > 0 && this.drops.length < MOST_DROPS; n--) { const a = this.r() * TAU, up = this.between(1.6, 4.4), out = up * 0.17 * this.r(); this.drops.push({ x, y, z, vx: Math.cos(a) * out + vx * 0.7, vy: up, vz: Math.sin(a) * out + vz * 0.7, size: 0.0025 + 0.0035 * this.r() }) } }
   /** One fish into the air. more: how many leaps are still to follow. */
   leap(x: number, z: number, aim: number, long: number, more: number) { const h = long > 0.2 ? this.between(0.25, 0.85) : this.between(0.05, 0.22), v = long > 0.2 ? this.between(1.5, 2.8) : this.between(0.5, 1.3); this.fish.push({ x, y: 0, z, vx: Math.cos(aim) * v, vy: Math.sqrt(2 * G * h), vz: Math.sin(aim) * v, aim, roll: 0, spin: this.between(-3.5, 3.5), long, more }); if (long > 0.2) this.splash(x, z, long * 0.4, 0.22) }
-  clear() { this.birds.length = this.fish.length = this.rings.length = this.drops.length = this.parties.length = 0; this.school = null; this.wait = { pass: this.between(3, 25), school: this.between(5, 30), leap: 3 }; this.look = 0 }
+  clear() { this.birds.length = this.fish.length = this.rings.length = this.drops.length = this.parties.length = 0; this.school = null; this.dolphins.clear(); this.wait = { pass: this.between(3, 25), school: this.between(5, 30), leap: 3 }; this.look = 0 }
   update(dt: number, s: Scene) {
     if (Math.hypot(s.x - this.at.x, s.z - this.at.z) > 700) this.clear(); this.at.x = s.x; this.at.z = s.z; dt = Math.min(dt, 0.1); if (dt <= 0) return
-    const awake = s.day > 0.25 && s.wind < 17 && s.rain < 12
+    const awake = s.day > 0.25 && s.wind < 25 && s.rain < 12
     if ((this.look -= dt) <= 0) { this.look = 6; this.shore = false; for (const d of [250, 700, 1300]) for (let k = 0; k < 8; k++) if (s.depth(s.x + Math.cos(k * TAU / 8) * d, s.z + Math.sin(k * TAU / 8) * d) < 0) this.shore = true; this.settle(s, awake) }
     if (awake && (this.wait.pass -= dt) <= 0) { this.wait.pass = this.between(50, 150); this.pass(s) }
-    this.shoal(dt, s, awake)
+    this.shoal(dt, s, awake); this.dolphins.update(dt, s)
     if ((this.wait.leap -= dt) <= 0) {
       // Mullet leap in the shallows. Most by day (Australian Museum); at night now and then, as the user has seen them do.
       this.wait.leap = -Math.log(1 - this.r() * 0.99) * (s.day > 0.4 ? 14 : 22) + 1.5; const a = this.r() * TAU, d = this.between(7, 70), x = s.x + Math.cos(a) * d, z = s.z + Math.sin(a) * d, deep = s.depth(x, z), hull = s.boat && Math.hypot(x - s.boat.x, z - s.boat.z) < 9
-      if (deep > 0.5 && deep < 9 && !hull && s.wind < 14) this.leap(x, z, this.r() * TAU, this.between(0.28, 0.5), this.r() < 0.45 ? 1 + Math.floor(this.r() * 2) : 0)
+      if (deep > 0.5 && deep < 9 && !hull && s.wind < 18) this.leap(x, z, this.r() * TAU, this.between(0.28, 0.5), this.r() < 0.45 ? 1 + Math.floor(this.r() * 2) : 0)
     }
     for (const p of this.parties) if (p.job === 'pass') { const v = WAYS[p.kind].speed; p.x += Math.cos(p.aim) * v * dt; p.z += Math.sin(p.aim) * v * dt } else if (p.job === 'feed' && this.school) { p.x = this.school.x; p.z = this.school.z }
     for (const b of this.birds) this.live(b, dt, s, awake)
@@ -56,8 +59,8 @@ export class Life {
   /** Keeps up the numbers of those that stay about: cormorants and gulls on the water, pelicans in the shallows, swallows near land. New ones start far enough off not to be seen arriving. */
   private settle(s: Scene, awake: boolean) {
     const many = (k: BirdKind, d: Bird['doing'][]) => this.birds.filter(b => b.kind === k && d.includes(b.doing)).length, afloat = (k: BirdKind, n: number, lo: number, hi: number, near: number) => { for (let i = many(k, ['sit', 'under', 'hop']); i < n; i++) { const a = this.r() * TAU, d = this.between(near, near * 3.2), x = s.x + Math.cos(a) * d, z = s.z + Math.sin(a) * d, deep = s.depth(x, z); if (deep > lo && deep < hi && !(s.boat && Math.hypot(x - s.boat.x, z - s.boat.z) < 45)) this.bird(k, x, 0, z, this.r() * TAU, 0, 0, 'sit') } }
-    if (s.wind < 13 && s.day > 0.1) { afloat('cormorant', this.shore ? 4 : 2, 1.2, 16, 55); if (this.shore) { afloat('pelican', 2, 0.6, 6, 60); afloat('gull', 4, 0.3, 30, 45) } }
-    if (awake && s.wind < 11 && s.rain < 2 && this.shore && many('swallow', ['fly']) < 3) { const id = this.next++, n = 4 + Math.floor(this.r() * 6), a = this.r() * TAU, x = s.x + Math.cos(a) * 220, z = s.z + Math.sin(a) * 220; this.parties.push({ id, kind: 'swallow', x: s.x, z: s.z, aim: 0, high: 1, job: 'flit' }); for (let i = 0; i < n; i++) this.bird('swallow', x + this.between(-12, 12), this.between(1, 3), z + this.between(-12, 12), a + Math.PI, id, i) }
+    if (s.wind < 20 && s.day > 0.1) { afloat('cormorant', this.shore ? 4 : 2, 1.2, 16, 55); if (this.shore) { afloat('pelican', 2, 0.6, 6, 60); afloat('gull', 4, 0.3, 30, 45) } }
+    if (awake && s.wind < 15 && s.rain < 2 && this.shore && many('swallow', ['fly']) < 3) { const id = this.next++, n = 4 + Math.floor(this.r() * 6), a = this.r() * TAU, x = s.x + Math.cos(a) * 220, z = s.z + Math.sin(a) * 220; this.parties.push({ id, kind: 'swallow', x: s.x, z: s.z, aim: 0, high: 1, job: 'flit' }); for (let i = 0; i < n; i++) this.bird('swallow', x + this.between(-12, 12), this.between(1, 3), z + this.between(-12, 12), a + Math.PI, id, i) }
   }
   /** A line of cormorants high up, or pelicans gliding low, crossing not far from the eye. */
   private pass(s: Scene) {

@@ -28,7 +28,7 @@ export class Water {
 
     const p: N = varying(flat), cosV = (v: N, n: N) => max(dot(v.negate(), n), 0.004)
     // The level of detail the graphics card reads, worked out here so that whatever it averages away becomes roughness.
-    const dx = dFdx(p) as N, dy = dFdy(p) as N, A = max(dot(dx, dx), dot(dy, dy)), B = min(dot(dx, dx), dot(dy, dy)), foot = max(sqrt(A).div(8), sqrt(B)).max(1e-5).toVar() as N
+    const dx = dFdx(p) as N, dy = dFdy(p) as N, A = max(dot(dx, dx), dot(dy, dy)), B = min(dot(dx, dx), dot(dy, dy)), foot = max(sqrt(A).div(16), sqrt(B)).max(1e-5).toVar() as N
     const lods = vec4(...texel.map(t => log2(foot.div(t)).max(0)) as [N, N, N, N]), cm0 = calm(p).toVar() as N, pool: N = f.close ? f.close.read(p, foot).toVar() : vec4(0), cm = cm0.mul(pool.z.oneMinus())
     // The boat's waves, foam, boils and slicks. Churned water has no ripples of its own left, except where it is churning now and where two currents meet.
     const bow = (f.wake ? f.wake.curl(p).toVar() : vec4(0)) as N, wk: N = f.wake ? f.wake.wavesAt(p, bow).toVar() : vec4(0), ws: N = f.wake ? f.wake.washAt(p).toVar() : vec4(0), sw: N = f.wake ? f.wake.swirlAt(p).toVar() : vec4(0)
@@ -61,7 +61,9 @@ export class Water {
     const tilt = (cameraViewMatrix.mul(vec4(slope.x.negate(), 0, slope.y.negate(), 0)) as N).xy, shift = tilt.mul(min(d, 4)).mul(0.25).div(positionView.z.negate().max(0.3)).mul(vec2((cameraProjectionMatrix as N).element(0).x, (cameraProjectionMatrix as N).element(1).y)).mul(0.5).mul(this.bend).clamp(-0.1, 0.1)
     const w2 = here(p).abs(), outside = smoothstep(HALF - 2500, HALF - 100, max(w2.x, w2.y)), seenBed = viewportSharedTexture(screenUV.add(vec2(shift.x, shift.y.negate())).clamp(0.001, 0.999)) as N, down: N = refract(v, n, 1 / IOR), path = d.div(down.y.negate().max(0.05)) as N
     const guess = (vec3(0.36, 0.31, 0.23) as N).mul(downHere).div(Math.PI).mul(exp(wt.kd.mul(d.add(path)).negate())).add(body0.mul(exp(wt.kd.mul(d.add(path)).negate()).oneMinus()))      // where the picture behind is dry land or sky
-    const behind = mix(mix(guess, seenBed.rgb, seenBed.a.oneMinus().mul(100).clamp(0, 1).mul(smoothstep(0, -0.002, v.y))), body0, outside), through = max(behind.add(body.sub(body0)), 0).mul(lit.mul(0.4).add(0.6))
+    // Something dry straight behind the water, seen looking down, can only be close: a rock or a wall standing in the wave. It shows through that little water. Taking it for sand gave rocks and hulls a pale rim.
+    const wetAt = (c: N): N => c.a.oneMinus().mul(100).clamp(0, 1) as N, straight = viewportSharedTexture(screenUV) as N, gap = positionWorld.y.sub(U.tide).max(0).div(v.y.negate().max(0.002)) as N, close = max(wetAt(straight), smoothstep(4, 1.5, gap)).mul(smoothstep(0, -0.002, v.y)) as N, nearby = straight.rgb.mul(mix(exp(wt.kd.mul(gap.min(4)).negate()).mul(0.6), vec3(1), wetAt(straight))) as N
+    const behind = mix(mix(mix(guess, nearby, close), seenBed.rgb, wetAt(seenBed).mul(smoothstep(0, -0.002, v.y))), body0, outside), through = max(behind.add(body.sub(body0)), 0).mul(lit.mul(0.4).add(0.6))
     // Froth: bubbles that throw back most of the light, in torn patches. The amount comes from the simulated water, the lace is a pattern.
     const capped = (f.caps ? f.caps.read(p).toVar() : vec3(0)) as N, caps: N = f.caps ? this.whitecaps(f, p, capped, cm0, foot, squeeze, w.lost(lods, vec4(cm, cm, 0, 0)), pool.z) : float(0), all = max(max(max(max(pool.y.mul(pool.z), ws.x), caps), bow.w), max(tr.w, li.z)).toVar() as N
     // Colour and cover, worked out only where there is any.
@@ -72,7 +74,7 @@ export class Water {
         // Thin foam is an open net of threads, thick foam a creamy sheet with small holes; most lies between.
         const lace = mix(lace0.mul(1.12).add(0.06), mix(lace0, heap.oneMinus(), 0.45).mul(1.02).add(0.03), smoothstep(0.35, 0.8, kind)).clamp(0, 1).toVar() as N, fresh = smoothstep(0.04, 0.36, all).toVar() as N,
           // Age shows: new froth is bright and close, old froth is dull, see-through, and torn open where the heaps were lowest.
-          foam = all.sub(heap.oneMinus().mul(fresh.oneMinus()).mul(0.1)).max(0).toVar() as N, white = smoothstep(lace.mul(0.7).sub(0.05), lace.mul(0.7).add(0.45), foam).mul(smoothstep(0.02, 0.2, foam)).mul(mix(float(0.55), float(0.96), fresh)), rough = lace.mul(0.6).add(0.7).mul(wetness.div(70).min(1)).mul(0.085), bubbles = downHere.mul(lit.mul(0.5).add(0.5)).mul(0.72 / Math.PI).mul(mix(float(0.5), float(1), fresh))
+          foam = all.sub(heap.oneMinus().mul(fresh.oneMinus()).mul(0.1)).max(0).toVar() as N, white = smoothstep(lace.mul(0.7).sub(0.05), lace.mul(0.7).add(0.45), foam).mul(smoothstep(0.02, 0.2, foam)).mul(mix(float(0.55), float(0.96), fresh)), rough = lace.mul(0.6).add(0.7).mul(wetness.div(70).min(1)).mul(0.085), bubbles = downHere.mul(lit.mul(0.5).add(0.5)).mul(0.72 / Math.PI).mul(mix(float(0.5), float(1), fresh)).mul((U.night as N).mul(-0.6).add(1))
         // Froth has depth: thick heaps stand up bright, their thin edges and the hollows between them get less sky, and each heap shades the one behind it from the sun. Light that does reach the hollows has been through wet bubbles, so it comes back a little blue-green.
         const thick = smoothstep(0.02, 0.55, foam.sub(lace.mul(0.7).sub(0.05))), hollow = smoothstep(0.25, 0.95, heap).mul(0.65).add(thick.mul(0.35)), shaded = f.heap(pf.add(L.xz.div(max(L.y, 0.25)).mul(0.035)), foot).sub(heap).mul(2.5).clamp(0, 1).mul(lit), open2 = mix(float(1), hollow.mul(0.62).add(0.32).mul(shaded.mul(0.24).oneMinus()), this.shade).toVar() as N
         out.assign(vec4(bubbles.mul(mix(vec3(0.8, 0.97, 1), vec3(1), open2)).mul(open2), max(white, rough)))       // rough: hard rain covers the water in a pale fuzz of tiny splashes
@@ -152,15 +154,22 @@ export class Water {
     }) as N)()
   }
   private grid() {
-    const r: number[] = [0.02]; while (r[r.length - 1] < 420000) { const d = r[r.length - 1]; r.push(d + Math.max(0.03, d * (d < 250 ? 0.018 : d < 3000 ? 0.028 : 0.05))) }
+    const r: number[] = [0.02]; while (r[r.length - 1] < 420000) { const d = r[r.length - 1]; r.push(d + Math.max(0.03, d * (d < 40 ? 0.014 : d < 250 ? 0.018 : d < 3000 ? 0.028 : 0.05))) }
     const R = r.length, W = COLS + 1, a = new Float32Array(R * W * 3), idx = new Uint32Array((R - 1) * COLS * 6); let q = 0
     for (let j = 0; j < R; j++) for (let i = 0; i < W; i++) { const o = (j * W + i) * 3; a[o] = i / COLS * 2 - 1; a[o + 1] = r[j]; a[o + 2] = Math.max(j ? r[j] - r[j - 1] : 0.03, r[j] * 2 * HALF_FAN / COLS) }
     // Drawn in strips 32 wide, each from the eye outwards, so the card still has most points at hand from the row before: 1.6 ms less than whole rows.
     for (let from = 0; from < COLS; from += 32) for (let j = 0; j + 1 < R; j++) for (let i = from; i < from + 32; i++) { const k = j * W + i; idx[q++] = k; idx[q++] = k + 1; idx[q++] = k + W; idx[q++] = k + 1; idx[q++] = k + W + 1; idx[q++] = k + W }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(R * W * 3), 3)); g.setAttribute('fan', new THREE.BufferAttribute(a, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1)); return g
   }
+  private ray = new THREE.Vector3(); private turned = new THREE.Quaternion()
   /** World position of the eye in double precision, so patches never slide or shake. */
-  place(yaw: number, pitch: number, aspect: number, fov: number) {
+  place(yaw: number, pitch: number, aspect: number, fov: number, lean?: THREE.Quaternion, high = 9) {
+    // Aboard, the eye leans with the boat: the sheet has to reach the lowest corner of the picture, wherever that is. Waves also carry the water aside by up to half a metre, which counts for much when the eye is low.
+    if (lean) {
+      const t = Math.tan(fov * Math.PI / 360) * 1.03, w = t * aspect, d = this.ray, over = (y: number) => { d.set(0, y, 0).applyQuaternion(this.turned.copy(lean).conjugate()); return d.z < 0 && Math.abs(d.x) <= -d.z * w && Math.abs(d.y) <= -d.z * t }; let most = 0
+      if (over(-1) || over(1)) most = Math.PI; else for (let i = 0; i < 4; i++) { d.set(i & 1 ? w : -w, i & 2 ? t : -t, -1).applyQuaternion(lean); const a = Math.atan2(-d.x, -d.z) - yaw; most = Math.max(most, Math.abs(a - 2 * Math.PI * Math.round(a / (2 * Math.PI)))) }
+      this.fan.value = Math.min(most + 0.12 + Math.min(0.5 / Math.max(high, 0.6), 0.5), Math.PI); this.yaw.value = yaw; return
+    }
     const up = Math.abs(pitch) + fov * Math.PI / 360; this.fan.value = up > 1.05 ? Math.PI : Math.min(Math.atan(Math.tan(fov * Math.PI / 360) * aspect / Math.cos(up)) + 0.06, Math.PI); this.yaw.value = yaw
   }
 }

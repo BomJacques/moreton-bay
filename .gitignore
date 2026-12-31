@@ -1,4 +1,6 @@
 node_modules
+# The private code for opening the boat editor from another device
+.editor-code
 dist
 data/raw
 data/work

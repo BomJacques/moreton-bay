@@ -1,7 +1,7 @@
 // Shipping marks: every beacon and buoy where the map says it stands. Shapes and colours follow the IALA rules for region A, which Australia uses: red to port and green to starboard coming in.
 // Positions, colours, top marks and light rhythms come from OpenStreetMap. Pile thickness, heights and buoy sizes are typical ones: estimated.
 import * as THREE from 'three/webgpu'
-import { attribute, varying, vec3, vec4, float, uniform, positionWorld, cameraPosition, modelWorldMatrix, normalize, smoothstep, max, step, fract, floor, sin, mx_noise_float, mix } from 'three/tsl'
+import { dot, attribute, varying, vec3, vec4, float, uniform, positionWorld, cameraPosition, modelWorldMatrix, normalize, smoothstep, max, step, fract, floor, sin, mx_noise_float, mix } from 'three/tsl'
 import type { Terrain } from '../sim/terrain.ts'
 import type { Solid } from './close.ts'
 import type { Field } from './field.ts'
@@ -13,7 +13,7 @@ const RGB: Record<string, [number, number, number]> = { red: [0.42, 0.018, 0.016
 const rgb = (n: string) => RGB[n] ?? RGB.grey
 interface Shape { pos: number[]; nor: number[]; col: number[]; base: number[]; bob: number[] }
 export class Marks {
-  group = new THREE.Group(); list: Mark[]; solids: Solid[] = []; private lamps: { mark: Mark; at: THREE.Vector3; colour: [number, number, number] }[] = []; time = uniform(0); power = uniform(1)
+  group = new THREE.Group(); list: Mark[]; solids: Solid[] = []; private lamps: { mark: Mark; at: THREE.Vector3; colour: [number, number, number] }[] = []; time = uniform(0); power = uniform(1); /** How well a small lamp shows against the light of day: 1 at night, 0 in full daylight. */ private dim: N = uniform(1)
   private streaks: THREE.Mesh; private middle = { x: 0, z: 0 }
   constructor(marks: Mark[], terrain: Terrain, field: Field) {
     this.list = marks; const s: Shape = { pos: [], nor: [], col: [], base: [], bob: [] }, tip: [number, number, number][] = []
@@ -53,14 +53,14 @@ export class Marks {
     const lg = new THREE.InstancedBufferGeometry(), sp = new THREE.IcosahedronGeometry(1, 1); lg.setAttribute('position', sp.attributes.position); const L = this.lamps, inst = (k: string, d: number[], n: number) => lg.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(d), n))
     inst('spot', L.flatMap(l => [l.at.x, l.at.y, l.at.z]), 3); inst('glow', L.flatMap(l => l.colour), 3); inst('beat', L.flatMap((l, i) => rhythm(l.mark, i)), 4); lg.instanceCount = L.length
     const lm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false }), spot: N = attribute('spot', 'vec3'), beat: N = attribute('beat', 'vec4'), P: N = attribute('position', 'vec3'), away = (modelWorldMatrix.mul(vec4(spot, 1)) as N).xyz.sub(cameraPosition).length(), size = max(float(0.09), away.mul((U.night as N).mul(0.0009).add(0.0011))) as N
-    lm.positionNode = curved(spot.add(P.mul(size))); const ph = fract((this.time as N).div(beat.x).add(beat.w)).mul(beat.x), k = floor(ph.div(beat.z)), onNow = step(k, beat.y.sub(0.5)).mul(step(ph.sub(k.mul(beat.z)), beat.z.mul(0.4)))
-    lm.outputNode = vec4((varying(attribute("glow", "vec3")) as N).mul(this.power), varying(onNow.mul(rainBetween((modelWorldMatrix.mul(vec4(spot, 1)) as N).xz)))); void sin; void positionWorld
+    lm.positionNode = curved(spot.add(P.mul(size))); const ph = fract((this.time as N).div(beat.x).add(beat.w)).mul(beat.x), k = floor(ph.div(beat.z)), round = smoothstep(0, 0.75, dot(normalize(varying(P)), normalize(cameraPosition.sub(positionWorld)))) as N, onNow = step(k, beat.y.sub(0.5)).mul(step(ph.sub(k.mul(beat.z)), beat.z.mul(0.4)))
+    lm.outputNode = vec4((varying(attribute("glow", "vec3")) as N).mul(this.power), varying(onNow.mul(rainBetween((modelWorldMatrix.mul(vec4(spot, 1)) as N).xz)).mul(max(this.dim, smoothstep(140, 25, away).mul(0.55)))).mul(round)); void sin; void positionWorld
     const lamp = new THREE.Mesh(lg, lm); lamp.frustumCulled = false; lamp.renderOrder = 6; this.group.add(lamp)
     this.streaks = makeStreaks(L.map((l, i) => ({ at: l.at, colour: l.colour, beat: rhythm(l.mark, i) })), field, this.time, this.power); this.group.add(this.streaks)
   }
   private back(m: Mark) { return /rear/i.test(m.name ?? '') }
   /** Everything here is kept in world metres near the middle of the map; the origin is taken off as it is drawn. */
-  place(ox: number, oz: number, t: number, exposure: number) { this.group.position.set(this.middle.x - ox, 0, this.middle.z - oz); this.time.value = t; this.power.value = 1.8 / exposure; this.streaks.visible = (U.gain.value as number) > 1.5 && !!U.water.value && !U.under.value }
+  place(ox: number, oz: number, t: number, exposure: number, lux: number) { this.dim.value = Math.min(Math.max((3.3 - Math.log10(lux)) / 1.8, 0), 1); this.group.position.set(this.middle.x - ox, 0, this.middle.z - oz); this.time.value = t; this.power.value = 1.8 / exposure; this.streaks.visible = (U.gain.value as number) > 1.5 && !!U.water.value && !U.under.value }
   near(x: number, z: number, r: number) { return this.solids.filter(s => Math.abs(s.x - x) < r && Math.abs(s.z - z) < r) }
 }
 /** Period in seconds, flashes in a group, seconds from one to the next, and a head start so that they do not all blink together. */

@@ -17,5 +17,5 @@ test('things that move are left out', () => { assert.ok(nearness([0, 1, 0, 1, 1,
 test('the middle of the cockpit is open air and its floor is not', () => {
   const b = buildKetch().body, a = nearness(b.attributes.position.array, b.attributes.feel.array, b.index!.array), { step: S, at, size: [X, Y] } = NEAR
   const free = (x: number, y: number, z: number) => { const g = [x, y, z].map((q, i) => Math.floor((q - at[i]) / S)); return a[(g[2] * Y + g[1]) * X + g[0]] / 255 * NEAR.reach }
-  assert.ok(free(-2.1, 1.3, 0.2) > 0.35, `open: ${free(-2.1, 1.3, 0.2)}`); assert.ok(free(-2, 0.67, 0.2) < 0.06, `floor: ${free(-2, 0.67, 0.2)}`)
+  assert.ok(free(-2.1, 1.78, 0.2) > 0.35, `open: ${free(-2.1, 1.78, 0.2)}`); assert.ok(free(-1.2, 0.67, 0.1) < 0.06, `floor: ${free(-1.2, 0.67, 0.1)}`)
 })

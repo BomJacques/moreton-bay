@@ -17,6 +17,7 @@ export class Waves {
   lostX = uniformArray(Array.from({ length: LEVELS }, () => new THREE.Vector4())) as N
   lostZ = uniformArray(Array.from({ length: LEVELS }, () => new THREE.Vector4())) as N
   fine = uniform(new THREE.Vector2())
+  /** How many times taller these waves may be drawn before they are steeper than water can stand: when the wind has just risen, the short waves of the old sea must not be blown up into spikes. */ room = uniform(6)
   height = uniform(0.4); /** Spread of their slopes. */ steep = 0.1
   /** Number of waves in `strong`, eight values each. */
   gpu: boolean
@@ -26,7 +27,7 @@ export class Waves {
     this.renderer = renderer; this.gpu = !!(renderer.backend as N).isWebGPUBackend
     this.bands = this.gpu ? BANDS : SMALL_BANDS; this.n = this.gpu ? 256 : 64; this.seeds = new Float32Array(this.bands.length * this.n * this.n * 4)
     const layers = this.bands.length * 2, t: N = this.tex = this.gpu ? new THREE.StorageArrayTexture(this.n, this.n, layers) : new THREE.DataArrayTexture(this.half = new Uint16Array(this.n * this.n * 4 * layers), this.n, this.n, layers)
-    t.format = THREE.RGBAFormat; t.type = THREE.HalfFloatType; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.colorSpace = THREE.NoColorSpace
+    t.format = THREE.RGBAFormat; t.type = THREE.HalfFloatType; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 16; t.colorSpace = THREE.NoColorSpace
     if (this.gpu) t.mipmapsAutoUpdate = true
     if (this.gpu) this.build()
   }
@@ -36,7 +37,7 @@ export class Waves {
     this.seeds.set(s.seeds); if (this.seedAttr) this.seedAttr.needsUpdate = true
     const l = s.lost, [fx, fz] = s.fine
     for (let i = 0; i < LEVELS; i++) for (let c = 0; c < 4; c++) { this.lostX.array[i].setComponent(c, l[(i * 4 + c) * 2]); this.lostZ.array[i].setComponent(c, l[(i * 4 + c) * 2 + 1]) }
-    this.fine.value.set(fx, fz); this.height.value = s.height; this.steep = s.steep; this.depth.value = s.sea.depth; this.strong = s.strong
+    this.fine.value.set(fx, fz); this.height.value = s.height; this.steep = s.steep; this.room.value = Math.min(Math.max(0.29 / Math.max(s.steep, 1e-3), 1), 6); this.depth.value = s.sea.depth; this.strong = s.strong
   }
   private build() {
     const M = this.n, C = this.bands.length, cells = M * M * C

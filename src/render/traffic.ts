@@ -3,15 +3,17 @@ import * as THREE from 'three/webgpu'
 import { Fn, If, Loop, Break, attribute, varying, textureLoad, ivec2, vec2, vec3, vec4, float, uniform, uniformArray, select, normalize, positionWorld, cameraPosition, modelWorldMatrix, smoothstep, max, step, fract, floor, sin, cos, exp, mix, dot, reflect, sqrt, sign, fwidth, mx_noise_float } from 'three/tsl'
 import { MOST_TRAINS, type Craft, type Kind, type Plane, type Train } from '../sim/traffic.ts'
 import { Shape, boat, tight, loose, WHITE, type V } from './harbour.ts'
+import { ACROSS, ROWS, type Tail } from '../sim/tail.ts'
 import type { Field } from './field.ts'
 import { makeStreaks } from './streaks.ts'
 import { U, behindWater, curved, finish, litBy, skyNow, sunHere, trueHeight, rainBetween } from './shared.ts'
 type N = any
 /** The map of passing waves: cells a side, and the distance at which they are four times as coarse as at the eye, metres. */
-const TN = 896, TR = 220
+const TN = 1024, TR = 90
 /** The passing vessels' waves and wash on the graphics card: the same sum as waveAt() in sim/traffic.ts. */
 export class Trains {
   private a = Array.from({ length: MOST_TRAINS }, () => new THREE.Vector4()); private b = Array.from({ length: MOST_TRAINS }, () => new THREE.Vector4()); private c = Array.from({ length: MOST_TRAINS }, () => new THREE.Vector4())
+  /** Waves or wash of anything at all to show. */ private any: N = uniform(0); private trail?: { mesh: THREE.Mesh; geo: THREE.BufferGeometry; rows: number }
   private A: N = uniformArray(this.a); private B: N = uniformArray(this.b); private C: N = uniformArray(this.c); private count: N = uniform(0); private live = 0
   /** Worked out once a frame into a map round the eye, fine near it and coarser with distance, because the water asks for it many times over. */
   private map = new THREE.RenderTarget(TN, TN, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }); private scene = new THREE.Scene(); private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
@@ -19,11 +21,44 @@ export class Trains {
     const m = new THREE.NodeMaterial(), g: N = attribute('uv', 'vec2'), uv = varying(g) as N; m.vertexNode = vec4(g.x.mul(2).sub(1), float(1).sub(g.y.mul(2)), 0.5, 1); const q = uv.mul(2).sub(1) as N, r = q.length().min(0.995) as N, p = q.mul(TR).div(r.oneMinus()) as N
     m.fragmentNode = this.sum(p, r.oneMinus().pow(-2).mul(TR * 2 / TN)); m.depthTest = m.depthWrite = false; m.toneMapped = false; m.side = THREE.DoubleSide; m.blending = THREE.NoBlending; const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); mesh.frustumCulled = false; this.scene.add(mesh)
   }
-  paint(r: THREE.WebGPURenderer) { if (!this.live) return; const was = r.getRenderTarget(), auto = r.autoClear; r.autoClear = false; r.setRenderTarget(this.map); r.render(this.scene, this.cam); r.setRenderTarget(was); r.autoClear = auto }
-  set(l: Train[], x: number, z: number, on: boolean) { this.live = this.count.value = on ? l.length : 0; l.forEach((t, i) => { this.a[i].set(t.x - x, t.z - z, t.c, t.s); this.b[i].set(t.long, t.beam, t.speed, t.k); this.c[i].set(t.ahead, t.spread, t.high, Math.sqrt(1 - t.ahead ** 2)) }) }
+  /** The strip of water a small boat has disturbed, laid into the same map along the way she went. See sim/tail.ts. */
+  private strip(t: Tail) {
+    const g = new THREE.BufferGeometry(), index = new Uint16Array((ROWS - 1) * (ACROSS - 1) * 6); let n = 0; for (let i = 0; i < ROWS - 1; i++) for (let j = 0; j < ACROSS - 1; j++) { const a = i * ACROSS + j, b = a + ACROSS; index[n++] = a; index[n++] = b; index[n++] = a + 1; index[n++] = a + 1; index[n++] = b; index[n++] = b + 1 }
+    g.setIndex(new THREE.BufferAttribute(index, 1)); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ROWS * ACROSS * 3), 3)); for (const [k, d, s] of [['spot', t.at, 2], ['tailA', t.a, 4], ['tailB', t.b, 4]] as const) { const a = new THREE.BufferAttribute(d, s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a) }
+    const m = new THREE.NodeMaterial(), p: N = attribute('spot', 'vec2'), q = p.div(p.length().add(TR)) as N; m.vertexNode = vec4(q.x, q.y.negate(), 0.5, 1)
+    m.fragmentNode = this.left(varying(attribute('tailA', 'vec4')), varying(attribute('tailB', 'vec4')), t.long, t.beam); m.transparent = true; m.depthTest = m.depthWrite = false; m.toneMapped = false; m.side = THREE.DoubleSide
+    m.blending = THREE.CustomBlending; m.blendEquation = THREE.AddEquation; m.blendSrc = m.blendDst = THREE.OneFactor; m.blendEquationAlpha = THREE.MaxEquation; m.blendSrcAlpha = m.blendDstAlpha = THREE.OneFactor
+    const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 1; this.scene.add(mesh); return { mesh, geo: g, rows: 0 }
+  }
+  private left(a: N, b: N, long: number, beam: number): N {
+    return (Fn(() => {
+      const y = a.x as N, Y = y.abs().toVar() as N, t = a.y.max(0).toVar() as N, d = a.z.toVar() as N, u = a.w.max(0.3).toVar() as N, on = b.w as N, back = d.max(0).toVar() as N
+      const slow = smoothstep(0.6, 3.1, u).toVar() as N, plane = smoothstep(3.2, 4.6, u).toVar() as N
+      // The two arms: crests stand still against her while she keeps her speed, so what is seen depends only on the time since she passed and the distance to the side.
+      const e = u.min(Math.sqrt(9.81 * long / (2 * Math.PI)) * 1.25) as N, k = float(9.81 / 0.6667).div(e.mul(e)).toVar() as N, L = float(2 * Math.PI).div(k) as N, run = sqrt(float(9.81).div(k)) as N, ahead = run.div(u).min(0.8165).toVar() as N, side = sqrt(ahead.mul(ahead).oneMinus()).toVar() as N, out = run.mul(0.5).mul(side).mul(u).div(u.sub(run.mul(0.5).mul(ahead))) as N, gone = t.mul(u) as N
+      const off = Y.sub(beam * 0.4).sub(out.mul(t)) as N, w = L.mul(0.55).mul(gone.div(L).add(1).pow(0.3333)) as N, q = exp(off.div(w).mul(off.div(w)).negate()).toVar() as N, env = q.add(step(off, 0).mul(0.2).mul(q.oneMinus()).mul(exp(off.min(0).div(w.mul(5))))) as N
+      const high = env.mul(0.05 * long).mul(slow).mul(plane.mul(-0.25).add(1)).mul(gone.div(L).div(2).add(1).pow(-0.3333)).mul(smoothstep(0, L.mul(0.4), gone)).mul(smoothstep(0, beam * 0.5, Y)).toVar() as N, ph = k.mul(side).mul(Y).sub(sqrt(k.mul(9.81)).mul(t)).toVar() as N, down = high.mul(sin(ph)).mul(k).negate() as N
+      const height = high.mul(cos(ph)).toVar() as N, sx = down.mul(ahead).toVar() as N, sy = down.mul(side).mul(sign(y)).toVar() as N
+      // Behind the transom: a hollow, then the water closes over it in a churned mound, further back and longer when she planes.
+      const lump = (tall: N, at: N, half: N, wide: N) => { const p = d.sub(at).div(half) as N, r = y.div(wide) as N, h = tall.mul(exp(p.mul(p).add(r.mul(r)).negate())).mul(step(0, d)).toVar() as N; height.addAssign(h); sx.addAssign(h.mul(p).mul(2).div(half)); sy.subAssign(h.mul(r).mul(2).div(wide)) }
+      lump(slow.mul(-0.075), float(0.15 * long), mix(float(0.16 * long), float(0.26 * long), plane), float(beam * 0.42)); lump(slow.mul(0.125).add(b.z.mul(0.02)), mix(float(0.52 * long), float(0.95 * long), plane), mix(float(0.26 * long), float(0.55 * long), plane), mix(float(beam * 0.42), float(beam * 0.27), plane))
+      // Froth: solid at her stern, torn into lace further off, denser along its edges and down the middle where the propeller beat it in.
+      const n = sqrt(back.div(long)) as N, half = mix(n.mul(0.62).add(0.95), n.mul(0.46).add(1.1), plane).mul(beam * 0.5).mul(mix(float(0.45), float(1), slow)).toVar() as N, in1 = smoothstep(half, half.mul(0.72), Y) as N, rim = smoothstep(half.mul(0.45), half.mul(0.85), Y) as N, mid = exp(y.div(n.mul(0.07).add(0.2)).pow(2).negate()) as N
+      const since = back.div(u) as N, last = exp(t.sub(float(long).div(u)).max(since).div(mix(float(1.2), mix(float(6), float(8), plane), slow)).negate()) as N, solid = exp(back.div(mix(float(1.0 * long), float(2.8 * long), plane)).negate()) as N
+      const ribbon = in1.mul(smoothstep(-0.15, 0.1, d)).mul(slow.mul(last.mul(0.62).add(solid.mul(0.7))).mul(max(rim, mid).mul(0.45).add(0.6)).add(mid.mul(b.z).mul(last).mul(solid).mul(0.4))) as N
+      // White on the first crests close by, and where the sheet leaves her sides: the after part of her when she planes, more of her when she ploughs.
+      const curl = q.mul(smoothstep(0.35, 0.95, cos(ph))).mul(exp(back.div(mix(float(0.7 * long), float(1.8 * long), plane)).negate())).mul(slow.pow(2)).mul(0.62) as N
+      const reach = d.add(long).div(long) as N, start = mix(float(0.38), float(0.58), plane) as N, sheet = smoothstep(start, start.add(0.14), reach).mul(smoothstep(0.35 * long, 0, d)).mul(smoothstep(float(beam * 0.5).add(reach.sub(start).max(0).mul(mix(float(0.3), float(0.85), plane))), float(beam * 0.44), Y)).mul(slow.pow(2)).mul(0.8) as N
+      return vec4(height, sx.mul(b.x).sub(sy.mul(b.y)), sx.mul(b.y).add(sy.mul(b.x)), max(ribbon, max(curl, sheet))).mul(on)
+    }) as N)()
+  }
+  /** The small boat's strip for this picture; rows 0 for none. */
+  follow(t: Tail, rows: number) { if (!this.trail) { if (!rows) return; this.trail = this.strip(t) } const s = this.trail; s.rows = rows; s.mesh.visible = rows > 1; s.geo.setDrawRange(0, Math.max(rows - 1, 0) * (ACROSS - 1) * 6); if (rows > 1) for (const k of ['spot', 'tailA', 'tailB']) (s.geo.attributes[k] as THREE.BufferAttribute).needsUpdate = true; this.any.value = +(this.live > 0 || rows > 1) }
+  paint(r: THREE.WebGPURenderer) { if (!this.any.value) return; const was = r.getRenderTarget(), auto = r.autoClear; r.autoClear = false; r.setRenderTarget(this.map); r.render(this.scene, this.cam); r.setRenderTarget(was); r.autoClear = auto }
+  set(l: Train[], x: number, z: number, on: boolean) { this.live = this.count.value = on ? l.length : 0; this.any.value = +(this.live > 0 || (this.trail?.rows ?? 0) > 1); l.forEach((t, i) => { this.a[i].set(t.x - x, t.z - z, t.c, t.s); this.b[i].set(t.long, t.beam, t.speed, t.k); this.c[i].set(t.ahead, t.spread, t.high, Math.sqrt(1 - t.ahead ** 2)) }) }
   /** Height, slopes, froth. size: how small a wave can be seen from here, metres. */
   at = (p: N, size: N): N => (Fn(() => {
-    const out = vec4(0).toVar() as N; If(this.count.greaterThan(0.5), () => {
+    const out = vec4(0).toVar() as N; If((this.any as N).greaterThan(0.5), () => {
       const q = p.div(p.length().add(TR)).mul(0.5).add(0.5).mul(TN).sub(0.5) as N, i = floor(q) as N, f = q.sub(i) as N, get = (x: number, y: number): N => textureLoad(this.map.texture, ivec2(i.add(vec2(x, y)).clamp(vec2(0), vec2(TN - 1)))); out.assign(mix(mix(get(0, 0), get(1, 0), f.x), mix(get(0, 1), get(1, 1), f.x), f.y)); out.assign(vec4(out.xyz.mul(smoothstep(9, 2.5, size)), out.w))
     }); return out
   }) as N)()
@@ -82,7 +117,7 @@ export class TrafficView {
     for (const k of ['box', 'tanker', 'cars'] as const) add(k, hullOf(k)); for (const k of ['yacht', 'cruiser', 'sports', 'trawler'] as const) add(k, boat(k, true)); add('port', canvas()); add('starboard', canvas(), true)
     // Lamps, as on the beacons: never smaller than about a pixel and a half.
     const g = this.lampGeo, ball = new THREE.IcosahedronGeometry(1, 1); g.setAttribute('position', ball.attributes.position); for (const [k, n] of [['spot', 4], ['glow', 3]] as const) { const a = new THREE.InstancedBufferAttribute(new Float32Array(LAMPS * n), n); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a) } g.instanceCount = 0
-    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false }), spot: N = attribute('spot', 'vec4'), at = (modelWorldMatrix as N).mul(vec4(spot.xyz, 1)).xyz as N, away = at.sub(cameraPosition).length() as N; m.positionNode = curved(spot.xyz.add((attribute('position', 'vec3') as N).mul(max(spot.w.mul(0.1), away.mul(this.thin).mul(spot.w.mul(1.1).add(1.7)))))); m.outputNode = vec4((varying(attribute('glow', 'vec3')) as N).mul(this.power), varying(rainBetween(at.xz)) as N) as N; const mesh = this.lampMesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 6; this.group.add(mesh)
+    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false }), spot: N = attribute('spot', 'vec4'), at = (modelWorldMatrix as N).mul(vec4(spot.xyz, 1)).xyz as N, away = at.sub(cameraPosition).length() as N; m.positionNode = curved(spot.xyz.add((attribute('position', 'vec3') as N).mul(max(spot.w.mul(0.1), away.mul(this.thin).mul(spot.w.mul(1.1).add(1.7)))))); m.outputNode = vec4((varying(attribute('glow', 'vec3')) as N).mul(this.power), (varying(rainBetween(at.xz)) as N).mul(smoothstep(0, 0.75, dot(normalize(varying(attribute('position', 'vec3'))), normalize(cameraPosition.sub(positionWorld))))) as N) as N; const mesh = this.lampMesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 6; this.group.add(mesh)
     this.streaks = makeStreaks(Array.from({ length: 24 }, () => ({ at: this.zero, colour: [0, 0, 0] as V, beat: [1, 1, 3, 0] })), field, this.time, this.power); this.group.add(this.streaks)
   }
   /** Paint, glass and windows. Small boats ride the drawn waves; ships only the tide. */
@@ -116,8 +151,8 @@ export class TrafficView {
       if (c.kind === 'trawler') shine(...at(-0.1, 5, 0), 2, 1, 0.92, 0.75)
     }
     for (const p of planes) {
-      const dx = p.x - x, dz = p.z - z; if (p.y > base && cover > 0.6 && y < base) continue; const ahead = -(dx * p.vx + dz * p.vz) / Math.hypot(dx, dz), t = (time + p.beat * 10) % 1.2, side = -(dz * p.vx - dx * p.vz) > 0; if (p.y < 3300 && ahead > 0.2) shine(dx, p.y, dz, dark ? 1.2 + ahead ** 4 * 3.5 : 0.6 + ahead ** 6 * 2, 1, 0.97, 0.88, false)
-      if (dark) { if (ahead < 0.6) shine(dx, p.y, dz, 0.4, ...(side ? [0.03, 0.75, 0.25] : [1, 0.04, 0.03]) as V, false); if (t < 0.09) shine(dx, p.y - 2, dz, 1.6, 1, 0.05, 0.03, false); if ((t > 0.5 && t < 0.55) || (t > 0.64 && t < 0.69)) shine(dx - p.vz * 17, p.y, dz + p.vx * 17, 1.9, 1, 1, 1, false) }
+      const dx = p.x - x, dz = p.z - z; if (p.y > base && cover > 0.6 && y < base) continue; const ahead = -(dx * p.vx + dz * p.vz) / Math.hypot(dx, dz), t = (time + p.beat * 10) % 1.2, side = -(dz * p.vx - dx * p.vz) > 0; if (p.y < 3300 && ahead > 0.2) shine(dx, p.y, dz, dark ? 0.8 + ahead ** 4 * 1.1 : 0.5 + ahead ** 6 * 0.8, 1, 0.97, 0.88, false)
+      if (dark) { if (ahead < 0.6) shine(dx, p.y, dz, 0.4, ...(side ? [0.03, 0.75, 0.25] : [1, 0.04, 0.03]) as V, false); if (t < 0.09) shine(dx, p.y - 2, dz, 0.8, 1, 0.05, 0.03, false); if ((t > 0.5 && t < 0.55) || (t > 0.64 && t < 0.69)) shine(dx - p.vz * 17, p.y, dz + p.vx * 17, 1, 1, 1, 1, false) }
     }
     for (const p of this.parts) { p.geo.instanceCount = count.get(p.kind) ?? 0; for (const k of ['spot', 'more', 'dye']) p.geo.getAttribute(k).needsUpdate = true }
     this.lampGeo.instanceCount = n; this.lampMesh.visible = n > 0; spots.needsUpdate = glows.needsUpdate = true; (this.streaks.geometry as THREE.InstancedBufferGeometry).instanceCount = w; this.streaks.visible = dark && w > 0 && !!U.water.value && !U.under.value; ss.needsUpdate = sg.needsUpdate = true

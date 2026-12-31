@@ -11,6 +11,20 @@ Milestones (e2) and (g2). Sources, dates, licences and labels: `DATA.md`, "Redcl
 - **Reflections:** on calm water the shore, city and trees are drawn again upside down, only when near enough to show.
 - **Far detail is left out:** houses past 9 km, balconies and low roof walls past 1.8 km, the smallest house parts from 2 km, street lamp posts past about 450 m, rocks past 900 m, anything lost in haze.
 
+## The foreshore by hand (31 December 2026)
+![](foreshore-parade.jpg)
+![](foreshore-jetty.jpg)
+![](foreshore-night.jpg)
+
+The plain blocks along the water are replaced by the buildings that stand there (`src/sim/foreshore.ts`, `src/render/front.ts`).
+- **Placed by eye** from the Queensland Government's aerial pictures, good to about 3 m: 37 blocks of flats from Scarborough to Woody Point, the shops of Redcliffe Parade, the club and Bluewater Square, the jetty's tiled shelter and entrance, the lagoon, the bandstand, the memorials, the surf club, OPTO and Bee Gees Way.
+- **Storeys:** counted in photographs where there is one, otherwise estimated from shadows, good to about 2.
+- **Invented:** which shop is which (Comino's Arcade excepted), shop colours, signs without words, what stands in the windows.
+- **Rock walls** are covered in stones, about 18,400 of them, with cut faces close by.
+- Not modelled yet: the court house, the council chambers, cars and people.
+
+Sources for facts, none of their pictures kept: [Suttons Beach Pavilion project](https://www.moretonbay.qld.gov.au/Services/Projects/Parks/Suttons-Beach-Pavilion-Redevelopment-Project), [Comino's Arcade](https://en.wikipedia.org/wiki/Comino%27s_Arcade), [heritage register 602692](https://apps.des.qld.gov.au/heritage-register/explorer/detail/?id=602692), [Moreton Daily on the jetty](https://www.moretondaily.com.au/news/the-redcliffe-jetty-history), [History Redcliffe](https://historyredcliffe.com.au/home/redcliffe-jetty/), [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Redcliffe,_Queensland), Queensland aerial service (© State of Queensland, © Planet Labs).
+
 ## The boat, the same day
 ![](painted-steel.jpg)
 - Rolled paint: a fine even stipple over plates that are not quite flat (the user: "it was rolled on with a roller"). Size and depth estimated.
@@ -24,6 +38,6 @@ The ketch sails from left to right; how far she is shows how much is done.
 
 Switches, under Debug: "Redcliffe city". `bay.hull.depth.value = 0` turns the corner shading off.
 
-Checked: `tests/town.test.ts`, `tests/nearness.test.ts`. The reduced WebGL2 mode has no lamp light on the ground, as a surface there may use only 16 pictures.
+Checked: `tests/town.test.ts`, `tests/foreshore.test.ts`, `tests/nearness.test.ts`. The reduced WebGL2 mode has no lamp light on the ground, as a surface there may use only 16 pictures.
 
 Missing: the shore beyond the peninsula, cars and people, shop signs, houses in Newport's newest streets, waves thrown back by jetty piles.

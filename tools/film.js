@@ -14,7 +14,8 @@ export class Reel {
   /** Sets the scene and lets sea, sky and boat settle. */
   async scene(s) {
     const b = this.bay; this.quick = true; b.state.run = true; b.setSea(s.sea); b.state.clock = typeof s.clock === 'number' ? s.clock : Date.parse(s.clock + '+10:00'); b.light(); if (!b.state.boat) b.board(2); b.board(s.board ?? 2); b.hull.set.value = s.sails ? 1 : 0; b.hull.lit = b.hull.below = !!s.lamps
-    const at = s.at ?? [this.x0 ??= b.ship.x, this.z0 ??= b.ship.z]; b.launch(at[0], at[1], s.heading); b.ship.u = (s.knots ?? 0) / 1.944; await this.ready(); for (let i = 0; i < (s.settle ?? 14) * 30; i++) { this.aim(s, 0); if (s.hold !== false) b.ship.heading += Math.atan2(Math.sin(s.heading - b.ship.heading), Math.cos(s.heading - b.ship.heading)) * 0.02; this.step(1 / 30); await this.ready(); if (i % 3 === 0) await wait(0); if (i < 4) await wait(700) }
+    const at = s.at ?? [this.x0 ??= b.ship.x, this.z0 ??= b.ship.z]; b.launch(at[0], at[1], s.heading); b.ship.u = (s.knots ?? 0) / 1.944; s.start?.(b); await this.ready(); for (let i = 0; i < (s.settle ?? 14) * 30; i++) { this.aim(s, 0); if (s.hold !== false) b.ship.heading += Math.atan2(Math.sin(s.heading - b.ship.heading), Math.cos(s.heading - b.ship.heading)) * 0.02; this.step(1 / 30); await this.ready(); if (i % 3 === 0) await wait(0); if (i < 4) await wait(700) }
+    if (s.ready) { s.ready(b); for (let i = 0; i < 24; i++) { this.aim(s, 0); this.step(1 / 30); await this.ready() } }
     this.quick = false
   }
   still() { return new Promise(r => this.page.toBlob(r, 'image/jpeg', 0.85)) }
@@ -42,9 +43,9 @@ export async function film(reel, shots, { sizes, draw, sound, say = () => {} }) 
     o.enc = new VideoEncoder({ output: (c, m) => { o.setup ??= desc(m) || null; o.items.push(take(c)) }, error }); o.enc.configure({ codec: 'avc1.640028', width: z.w, height: z.h, bitrate: z.rate, bitrateMode: 'variable', framerate: FPS, latencyMode: 'quality', avc: { format: 'avc' } }); return o })
   const total = shots.reduce((a, s) => a + s.secs, 0), before = document.createElement('canvas'); before.width = W; before.height = H; const old = before.getContext('2d'); let n = 0
   for (const [i, s] of shots.entries()) { say(`shot ${i + 1}: settling`); await reel.scene(s); const N = Math.round(s.secs * FPS)
-    for (let k = 0; k < N; k++) { reel.aim(s, k / N); reel.step(); if (i && k < 12) { reel.ink.globalAlpha = 1 - (k + 1) / 13; reel.ink.drawImage(before, 0, 0); reel.ink.globalAlpha = 1 } if (k === N - 1) old.drawImage(reel.page, 0, 0); draw?.(reel.ink, s, k / FPS, n / FPS, total)
+    for (let k = 0; k < N; k++) { reel.aim(s, k / N); s.frame?.(reel.bay, k / FPS); reel.step(); if (i && k < 12) { reel.ink.globalAlpha = 1 - (k + 1) / 13; reel.ink.drawImage(before, 0, 0); reel.ink.globalAlpha = 1 } if (k === N - 1) old.drawImage(reel.page, 0, 0); draw?.(reel.ink, s, k / FPS, n / FPS, total)
       for (const o of outs) { o.ink.drawImage(reel.page, 0, 0, o.w, o.h); const f = new VideoFrame(o.page, { timestamp: Math.round(n * 1e6 / FPS), duration: Math.round(1e6 / FPS) }); o.enc.encode(f, { keyFrame: k % 150 === (i ? 12 : 0) || !n }); f.close() }
-      n++; if (bad) throw bad; while (outs.some(o => o.enc.encodeQueueSize > 4)) await wait(4); await reel.ready(); await wait(0); if (k % 30 === 0) say(`shot ${i + 1}: ${k} of ${N}`) } }
+      if (k === N - 1) s.after?.(reel.bay); n++; if (bad) throw bad; while (outs.some(o => o.enc.encodeQueueSize > 4)) await wait(4); await reel.ready(); await wait(0); if (k % 30 === 0) say(`shot ${i + 1}: ${k} of ${N}`) } }
   let voice = null
   if (sound) { voice = { kind: 'audio', rate: 48000, each: 1024, setup: null, items: [] }; const ae = new AudioEncoder({ output: (c, m) => { voice.setup ??= desc(m) || null; voice.items.push(take(c)) }, error }); ae.configure({ codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: 128000 }); const [l, r] = sound(total)
     for (let i = 0; i < l.length; i += 48000) { const m = Math.min(48000, l.length - i), d = new Float32Array(m * 2); d.set(l.subarray(i, i + m)); d.set(r.subarray(i, i + m), m); const x = new AudioData({ format: 'f32-planar', sampleRate: 48000, numberOfFrames: m, numberOfChannels: 2, timestamp: Math.round(i / 48000 * 1e6), data: d }); ae.encode(x); x.close() } await ae.flush(); ae.close() }

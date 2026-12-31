@@ -125,6 +125,43 @@ Container ships keeping to the real shipping channels, other sailing boats, and 
 
 Order proposed: (h), (h2), (j), (i), (k), (l), (m), with (e2) and (g) fitted in where the user wants them.
 
+### The user's list of 30 December 2026
+After the interior and the Redcliffe foreshore. Nothing here is built until its line says **done**.
+
+**Faults, water and boat first**
+- Rudder must stay where it is put, not return to the middle when let go. **done**: V centres it.
+- Hard astern: water boils forward from the bow end of the boat to show reverse. **done**
+- On a still day under motor the stern sits too low: the water should pass just underneath it, not touch the stern's waterline. **done**
+- In big seas the bow wave and stern wash do not show, and surfing makes no visible wash. On a flat day at motor speeds it is right: keep that. **done**
+- At full revs she makes tiny bouncing movements. **done**
+- She gets too close to the beach before grounding; the beach's drop-off may be too steep. **done**: the shore now shoals gently (estimated profile).
+- Water on deck must run aft or forward with her motion and out of the deck holes. **done**
+- Water clips through the tinny and makes it transparent. **done**
+- Water marks on the stern read as rectangles. Some stepping on the after hull seam. **done**
+- Lines and tiling in the wash in rough sea. Near the greatest wind the waves go lumpy and odd. Foam blown off waves moves too evenly and too slowly. **done**
+- Tide: check how strongly the currents carry her. **done**: she drifts with the modelled current; tide and current follow the real clock.
+
+**Faults, light and sky**
+- Light on the water at 18:36 is over-exposed. **done**
+- Night clouds far too bright; flashing reflections with no wind; light pollution down. **done**
+- Marker lights too bright by day: normally unseen, only the marks themselves, close up or through binoculars. **done**
+- Birds far off are too dark and blocky and take no haze; they vanish above 20 knots. **done**
+- Sail edges too sharp; sailcloth looks papery. **done**
+
+**Boat**
+- Wheelhouse walls: check against the photos whether they stand flush with the raised cabin that has the port holes. **done**: they stood flush; changed.
+- Port side, about the middle of the cockpit, at the waterline: exhaust outlet and sewage outlet side by side. The exhaust spits water under motor, with a little white smoke. **done**
+- Gunwale rails tremble a little at high revs. **done**
+- Plough anchor. It drops with weight, and chain is let out by hand. **done**: R lets chain out, Shift + R takes it in.
+- Depth sounder; GPS and autopilot (with (m)). **done**: P is the autopilot. GPX import and export come later.
+- Rod stowed until called for. **done**
+- Tinny: 6 hp Evinrude, dark blue, almost black. Get in, explore, fish from it. **done**: J and U. Views can be changed from her at any time: far from the ketch she lies to her own small anchor.
+- Mast breakage, sails tearing in severe wind, sinking. **done**: strengths estimated. Water is not shown rising inside the cabin.
+
+**The bay**
+- Dolphins now and then, alone or in a pod. **done**
+- Tangalooma Wrecks modelled on the real vessels. **done**: names, order and kinds are published; most sizes and all upperworks are estimated.
+
 ### Water comes first (user, 28 December 2026)
 "Trees aren't that important, let's just get the nuts and bolts of the water perfect." Effort goes into waves, tide, current, wind patches, froth, wash and disturbance. No more tree work until the water is approved.
 

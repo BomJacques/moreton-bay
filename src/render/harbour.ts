@@ -208,7 +208,7 @@ export class Harbour {
   }
   inside(x: number, z: number, more = 0) { const b = this.box; return x > b[0] - more && z > b[1] - more && x < b[2] + more && z < b[3] + more }
   /** Holds her off whatever she leans on: she is eased out, loses the speed she came in with, and is swung round. Returns how hard she bumped, m/s. */
-  fend(b: Vessel, long: number, wide: (t: number) => number): number {
+  fend(b: { x: number; z: number; heading: number; u: number; v: number; r: number }, long: number, wide: (t: number) => number): number {
     if (!this.inside(b.x, b.z)) return 0; const c = Math.cos(b.heading), s = Math.sin(b.heading); let hard = 0
     for (let k = 0; k <= 8; k++) for (const side of [-1, 1]) {
       const t = k / 8 * 2 - 1, x = t * long / 2, z = side * wide(t), px = b.x + c * x - s * z, pz = b.z + s * x + c * z, d = this.clear(px, pz); if (d > 0.35) continue

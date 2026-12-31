@@ -1,7 +1,7 @@
 {
   "name": "moreton-bay",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.7",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,7 +11,10 @@
     "data": "python tools/build_terrain.py && python tools/build_channel.py && python tools/build_redcliffe.py && python tools/build_harbour.py && python tools/build_colour.py && python tools/build_tide.py && python tools/build_marks.py",
     "data:current": "python tools/tide_grid.py && node tools/tide_model.mjs 1 0.7 0.024 && python tools/build_current.py",
     "desktop": "npm run build && electron .",
-    "app": "npm run build && node tools/app.mjs"
+    "app": "npm run build && node tools/app.mjs",
+    "editor": "vite --open /editor.html",
+    "ipad": "vite --mode ipad --host --open /editor.html",
+    "finish": "node tools/bake_deck.ts && node tools/bake_cabin.ts && node tools/drawings.ts && electron tools/drawings.cjs && npm run app"
   },
   "dependencies": {
     "three": "0.188.0"

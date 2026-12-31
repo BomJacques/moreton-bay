@@ -193,7 +193,19 @@ if __name__=='__main__':
         spot[int(p[0]//17),int(p[1]//17)].append(p); pines.append(p); grown+=1
     print('pines placed',grown)
     # ---- Rock along sea walls, groynes and the breakwater, and the reef flats that dry.
-    sl=np.hypot(cv2.Sobel(G,cv2.CV_32F,1,0,ksize=3)/8/C,cv2.Sobel(G,cv2.CV_32F,0,1,ksize=3)/8/C); steep=(sl>.24)&(G>-.7)&(G<2.6)&(SH<24)&(canal==0); jj,ii=np.nonzero(steep); rocks=[]
+    sl=np.hypot(cv2.Sobel(G,cv2.CV_32F,1,0,ksize=3)/8/C,cv2.Sobel(G,cv2.CV_32F,0,1,ksize=3)/8/C); steep=(sl>.24)&(G>-.7)&(G<2.6)&(SH<24)&(canal==0); rocks=[]
+    # Rock walls are rock all over: the breakwater and groynes whole, and sea walls up to their crest. A stone every 1.25 m, each larger than its place, so that no ground shows between them.
+    whole=mask([g for i,g,t in ways if t.get('man_made') in('breakwater','groyne') and closed(g)])>0; thin=np.zeros((NZ,NX),np.uint8)
+    for i,g,t in ways:
+        if t.get('man_made') in('breakwater','groyne') and not closed(g): cv2.polylines(thin,[np.round((g-[X0,Z0])/C*16).astype(np.int32)],False,1,3,shift=4)
+    near_=cv2.dilate(((sl>.3)&(G>.4)&(G<2.2)&(SH<16)&(canal==0)).astype(np.uint8),np.ones((3,3)))>0; wall=whole|(thin>0)&(G>-1.8)|steep&(sl>.3)|near_&(sl>.16)&(G>-.7)&(G<4)&(SH<26)&(canal==0); print('wall cells',int(wall.sum()))
+    for j,i in zip(*np.nonzero(wall)):
+        c=np.array([i*C+X0,j*C+Z0])
+        if not inbox(c,60) or harbour(c): continue
+        for a in(-1.2,0,1.2):
+            for b in(-.75,.75):
+                q=c+[a+rng.uniform(-.45,.45),b+rng.uniform(-.55,.55)]; big=rng.random()**2; rocks.append((*q,float(at(*q))-.1+rng.uniform(-.12,.22),.72+big*(.65 if whole[j,i] else .45)))
+    jj,ii=np.nonzero(steep&~wall)
     reef=mask([g for i,g,t in ways if t.get('natural')=='reef'])>0; rj,ri=np.nonzero(have&(G<.5)&(G>-1.4)&(sl>.05)&(SH<1)&(gx>-16500)|reef&(G>-2.2)&(G<.4))
     for j,i,few in [(a,b,3) for a,b in zip(jj,ii)]+[(a,b,1) for a,b in zip(rj,ri)]:
         p=np.array([i*C+X0,j*C+Z0]); 
@@ -211,7 +223,7 @@ if __name__=='__main__':
     ring=lambda x,z,r,n,a0=0:[[round(x+r*math.cos(a0+k*2*math.pi/n),1),round(z+r*math.sin(a0+k*2*math.pi/n),1)] for k in range(n)]
     JET=[([[-12608,2721.5],[-12510,2707.3],[-12488,2704.2],[-12423,2695.2],[-12401,2692.5]],5.5),([[-12397,2696],[-12378,2707],[-12358,2721.5]],4.5),([[-12396,2688],[-12382,2670],[-12369,2652.5]],4.5)]
     for l,w_ in JET: piers.append(dict(l=l,a=0,f=0,w=w_,n='Redcliffe Jetty'))
-    for l in(ring(-12498.5,2705.6,11.5,8,.39),ring(-12401.5,2692.3,11,6,.13)): piers.append(dict(l=l,a=1,f=0,w=0,n='Redcliffe Jetty'))
+    for l in(ring(-12498.1,2704.6,11.5,8,.39),[[-12422.5,2693.3],[-12410,2678.9],[-12396.6,2677.4],[-12385.9,2686.1],[-12385.9,2695.4],[-12393.1,2705],[-12406.5,2706.7],[-12421.9,2697.4]]): piers.append(dict(l=l,a=1,f=0,w=0,n='Redcliffe Jetty'))
     bridges=[dict(l=np.round(g,1).tolist(),w=round(float(t.get('width') or (wide(t)+1.5 if t['highway'] in RW else 3)),1),b=int('Highway' in t.get('name','') or t.get('name')=='Moreton Bay Cycleway' and len(g)==4),n=t.get('name','')) for i,g,t in ways if t.get('bridge') and t.get('highway') and np.hypot(*np.diff(g,axis=0).T).sum()>60 and g[:,0].min()>-18000 and at(*g.mean(0))<1.4]
     towers=[dict(x=round(float(g[:,0].mean()),1),z=round(float(g[:,1].mean()),1),h=float(t['height']),r=round(float(np.hypot(*(g-g.mean(0)).T).mean()),1),k='chimney' if t.get('man_made')=='chimney' else 'water') for i,g,t in ways if t.get('height') and t.get('man_made') in('chimney','tower')]
     blocks=[b for b in blocks if b['k']!='tank']

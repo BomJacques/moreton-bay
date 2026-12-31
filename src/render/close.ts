@@ -78,7 +78,10 @@ export class Close {
       A.element(id).assign(vec4(h, a.y, a.z, a.w))
     })().compute(cells)
     const show = Fn(() => {
-      const a = A.element(id).toVar(), b = bed.element(id).toVar(), w = world(), top = (q: N, c: N): N => select(q.x.greaterThan(0.006), q.x.add(c.x), select(c.x.greaterThan(c.z.add(0.02)), max(U.tide, c.z.sub(0.04)), c.z.sub(0.04))), y = top(a, b).toVar(), n = (i: number, j: number): N => { const o = at(i, j), q = A.element(o); return select(q.x.greaterThan(0.006), q.x.add(bed.element(o).x), y) }
+      const a = A.element(id).toVar(), b = bed.element(id).toVar(), w = world(), dry = (c: N): N => min(c.z.sub(0.04), (U.tide as N).add(1.2)) as N, top = (q: N, c: N): N => select(q.x.greaterThan(0.006), q.x.add(c.x), select(c.x.greaterThan(c.z.add(0.02)), max(U.tide, dry(c)), dry(c))), own = top(a, b).toVar(), side = float(0).toVar(), wet = float(0).toVar()
+      // Dry ground and solid things beside water: the water's level is carried on underneath them, so that the edge falls where the two surfaces cross and not in steps of a cell.
+      If(a.x.lessThanEqual(0.006).and(b.z.lessThan(U.tide.add(0.8))), () => { for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (i * i + j * j && i * i + j * j < 5 && i * i + j * j !== 2 || Math.abs(i * j) === 1) { const o = at(i, j), q = A.element(o).toVar(), k = step(0.006, q.x).mul(1 / (i * i + j * j) ** 1.5); side.addAssign(q.x.add(bed.element(o).x).mul(k)); wet.addAssign(k) } })
+      const over = side.div(wet.max(1e-4)), y = mix(own, select(b.x.greaterThan(b.z.add(0.02)), over, min(over, b.z.add(0.02))), smoothstep(0, 0.15, wet)).toVar(), n = (i: number, j: number): N => { const o = at(i, j), q = A.element(o); return select(q.x.greaterThan(0.006), q.x.add(bed.element(o).x), y) }
       const e = min(min(w.x, w.y), min(float(M).sub(w.x), float(M).sub(w.y))) as N, mine = max(float(1).sub(smoothstep(1.5, 2.7, U.tide.sub(b.w))), b.y).mul(smoothstep(M * 0.08, M * 0.2, e))
       const slope = vec2(n(1, 0).sub(n(-1, 0)), n(0, 1).sub(n(0, -1))).div(2 * DX).clamp(-1.2, 1.2)
       const put = (value: N, layer: number) => { const s: N = (storageTexture as N)(this.tex, uvec2(ci, cj), value); s.depthNode = uint(layer); s.toWriteOnly().toStack() }

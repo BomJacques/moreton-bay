@@ -76,17 +76,19 @@ export class Traffic {
     }
   }
   /** Keeps a boat from passing through another vessel: shoves her out sideways. Returns how fast they met, m/s, or 0. */
-  fend(b: { x: number; z: number; heading: number; u: number; v: number }, long: number, beam: number): number {
-    for (const c of this.list) {
-      const dx = b.x - c.x, dz = b.z - c.z; if (Math.abs(dx) + Math.abs(dz) > c.long + long * 2) continue; const co = Math.cos(c.aim), si = Math.sin(c.aim), X = dx * co + dz * si, Y = dz * co - dx * si, turn = Math.abs(Math.sin(b.heading - c.aim)), wide = c.beam / 2 + beam / 2 + turn * (long - beam) / 2, end = c.long / 2 + beam / 2 + (1 - turn) * (long - beam) / 2
-      if (Math.abs(X) >= end || Math.abs(Y) >= wide) continue; const side = Y < 0 ? -1 : 1, out = (wide - Math.abs(Y)), step = Math.min(out, 0.25) * side, h = Math.cos(b.heading), s = Math.sin(b.heading), vx = b.u * h - b.v * s, vz = b.u * s + b.v * h, hit = Math.hypot(vx - co * c.speed, vz - si * c.speed)
-      b.x -= si * step; b.z += co * step; const into = (vz * co - vx * si) * side; if (into < 0) { const nx = -si * side, nz = co * side, ax = vx - nx * into * 1.1, az = vz - nz * into * 1.1; b.u = ax * h + az * s; b.v = az * h - ax * s } return hit || 0.01
-    } return 0
-  }
+  fend(b: Pushed, long: number, beam: number): number { for (const c of this.list) { const hit = fendOff(c, b, long, beam); if (hit) return hit } return 0 }
   /** A ship that will pass close to this place soon: minutes until then, or null. */
   bearing(x: number, z: number): number | null { for (const c of this.list) { if (c.long < 60 || c.speed < 1) continue; const dx = x - c.x, dz = z - c.z, X = dx * Math.cos(c.aim) + dz * Math.sin(c.aim), Y = dz * Math.cos(c.aim) - dx * Math.sin(c.aim); if (X > 0 && X < c.speed * 420 && Math.abs(Y) < 160) return X / c.speed / 60 } return null }
   /** Height the passing vessels' waves add at a place, metres. */
   lift(x: number, z: number) { let h = 0; for (const t of this.trains) h += waveAt(t, x, z); return h }
+}
+export interface Pushed { x: number; z: number; heading: number; u: number; v: number }
+/** Keeps a boat out of another hull, pushing her off its nearer side. Gives how fast they met, m/s, or 0 if clear. */
+export function fendOff(c: { x: number; z: number; aim: number; long: number; beam: number; speed: number }, b: Pushed, long: number, beam: number): number {
+  const dx = b.x - c.x, dz = b.z - c.z; if (Math.abs(dx) + Math.abs(dz) > c.long + long * 2) return 0
+  const co = Math.cos(c.aim), si = Math.sin(c.aim), X = dx * co + dz * si, Y = dz * co - dx * si, turn = Math.abs(Math.sin(b.heading - c.aim)), wide = c.beam / 2 + beam / 2 + turn * (long - beam) / 2, end = c.long / 2 + beam / 2 + (1 - turn) * (long - beam) / 2
+      if (Math.abs(X) >= end || Math.abs(Y) >= wide) return 0; const side = Y < 0 ? -1 : 1, out = (wide - Math.abs(Y)), step = Math.min(out, 0.25) * side, h = Math.cos(b.heading), s = Math.sin(b.heading), vx = b.u * h - b.v * s, vz = b.u * s + b.v * h, hit = Math.hypot(vx - co * c.speed, vz - si * c.speed)
+      b.x -= si * step; b.z += co * step; const into = (vz * co - vx * si) * side; if (into < 0) { const nx = -si * side, nz = co * side, ax = vx - nx * into * 1.1, az = vz - nz * into * 1.1; b.u = ax * h + az * s; b.v = az * h - ax * s } return hit || 0.01
 }
 /** The waves a hull leaves. Their length goes with the square of her speed, but a short hull cannot make waves much longer than herself. */
 export function trainOf(c: Craft): Train {

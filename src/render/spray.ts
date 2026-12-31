@@ -5,10 +5,11 @@
 // Air drag is taken as proportional to speed: k = gravity / falling speed, so mist has a large k and big drops a small one. How much flies is estimated; where and when comes from the simulated waves and boat.
 import * as THREE from 'three/webgpu'
 import { attribute, uniform, varying, vec2, vec3, vec4, float, cameraPosition, normalize, fract, floor, smoothstep, sin, dot, mod, max, min, mix, exp, step, cross, positionWorld, mx_noise_float, select, instanceIndex } from 'three/tsl'
+import type { Tinny } from '../sim/tinny.ts'
 import type { Vessel } from '../sim/vessel.ts'
-import { breadth, sheer } from '../sim/ketch.ts'
+import { breadth, sheer, EXHAUST } from '../sim/ketch.ts'
 import { heading } from '../sim/weather.ts'
-import { U, drop } from './shared.ts'
+import { U, drop, shared } from './shared.ts'
 import type { Field } from './field.ts'
 type N = any
 const VEILS = 7000, FAR = 150, DROPS = 6000, NEAR = 56, BOW = 5200, G = 9.81, FINE = 6, WHITE = 4        // drag above FINE is mist; between WHITE and FINE, white water: a thick cloud of drops with a little mist among them
@@ -22,10 +23,13 @@ export class Spray {
     const p: N = attribute('position', 'vec3'), hash = (a: N, k: number): N => fract(sin(a.mul(12.9898 + k * 7.13).add(k * 3.7)).mul(43758.5453)), air = vec3(this.wind.x, 0, this.wind.y).mul(0.7) as N        // the wind a metre or so up is weaker than at 10 m
     /** Light on drops: sky and sun from all sides, much more of it when they hang between the eye and the sun. */
     const glow = (): N => { const v = normalize(positionWorld.sub(cameraPosition)) as N, k = dot(v, U.sun).max(0).pow(6).mul(2.2).add(0.45) as N; return (U.open as N).add((U.sunlight as N).mul(max(U.sun.y, 0.05)).mul(k)).mul(0.9 / Math.PI) }
+    /** puff: gusts carry some of it much faster than the rest. */
     /** Path and speed after t seconds of something thrown at v with drag k. */
-    const fly = (v: N, k: N, t: N): { at: N; speed: N } => { const e = exp(k.mul(t).negate()) as N, s = e.oneMinus().div(k) as N, end = air.sub(vec3(0, float(G).div(k), 0)) as N; return { at: v.mul(s).add(end.mul(t.sub(s))), speed: v.mul(e).add(end.mul(e.oneMinus())) } }
+    const fly = (v: N, k: N, t: N, puff: N = float(1)): { at: N; speed: N } => { const e = exp(k.mul(t).negate()) as N, s = e.oneMinus().div(k) as N, end = air.mul(puff).sub(vec3(0, float(G).div(k), 0)) as N; return { at: v.mul(s).add(end.mul(t.sub(s))), speed: v.mul(e).add(end.mul(e.oneMinus())) } }
     /** A flat card facing the eye, its length along the way it moves. */
     const card = (base: N, speed: N, long: N, high: N): N => { const to = normalize(cameraPosition.sub(base)) as N, s0 = speed.sub(to.mul(dot(speed, to))) as N, s = normalize(s0.add(vec3(0.001, 0.0005, 0.001))) as N; return base.add(s.mul(p.x.mul(long))).add(cross(to, s).mul(p.y.mul(high))) }
+    /** 0 inside her: a cloud a metre or two across would otherwise hang through her sides into the rooms. */
+    const outside = (): N => { if (!shared.boat) return float(1); const p = vec3(positionWorld.x.sub(cameraPosition.x), positionWorld.y, positionWorld.z.sub(cameraPosition.z)) as N; return max(shared.boat.indoors(p), shared.boat.inTinny(p)).oneMinus() }
     /** Thin veil, torn into wisps: noise at three sizes eats into it from the edges, more as it ages. */
     const mist = (q: N, id: N, age: N): N => { const at = vec3(q.x.mul(1.1).sub(age.mul(0.8)).add(id.mul(50)), q.y.mul(1.9).add(id.mul(91)), id.mul(13).add(age.mul(0.8))) as N, n = mx_noise_float(at.mul(vec3(1.7, 2.1, 1.5))).add(mx_noise_float(at.mul(vec3(6.5, 10, 3))).mul(0.75)) as N, body = exp(dot(q, q).mul(-3)).sub(0.05).max(0) as N; return smoothstep(0.22, 1.05, body.mul(0.85).add(n.mul(0.85)).sub(age.mul(0.3))).mul(body.sqrt()) as N }
     /** Single drops scattered over a card of half length and height `half` metres: a streak each, as long as it moves in a hundred-and-twentieth of a second. No thinner than a pixel; then fainter instead. They come in clusters with gaps between, many small and a few large. */
@@ -42,11 +46,11 @@ export class Spray {
     for (const fine of [true, false]) {
       const n = fine ? VEILS : DROPS, side = fine ? FAR : NEAR, eye = fine ? this.eyeFar : this.eyeNear, g = quad(f.caps ? n : 0), seed = seeds(g, n), life = seed.w.mul(fine ? 1.1 : 0.5).add(fine ? 0.9 : 0.5) as N, beat = this.time.div(life).add(seed.z.mul(17)) as N, turn = mod(floor(beat), 512) as N, age = fract(beat) as N, t = age.mul(life) as N
       const spot = fract(vec2(hash(seed.x.add(turn.mul(0.137)), 1), hash(seed.y.add(turn.mul(0.211)), 2)).sub(eye)).sub(0.5).mul(side) as N, gust = smoothstep(-0.05, 0.35, mx_noise_float(vec3(spot.add(this.eyeAt).mul(0.11), this.time.mul(0.7)))) as N, live = f.caps ? smoothstep(0.3, 0.85, f.caps.read(spot).x).mul(f.caps.on).mul(gust) as N : float(0)
-      const k = fine ? float(16) as N : hash(seed.x.add(turn.mul(0.3)), 6).mul(2).add(1.3) as N, v0 = vec3(this.wind.x, 0, this.wind.y).mul(0.3).add(vec3(hash(seed.x.add(turn.mul(0.05)), 7).sub(0.5), hash(seed.x.add(turn.mul(0.071)), 3).mul(1.5).add(0.7), hash(seed.y.add(turn.mul(0.09)), 8).sub(0.5)).mul(fine ? 1 : 1.7)) as N, way = fly(v0, k, t), lift = fine ? t.mul(hash(seed.y, 9).mul(0.55).add(0.35)) : float(0)
+      const puff = hash(seed.x.add(turn.mul(0.19)), 14).pow(1.5).mul(1.15).add(0.75).mul(gust.mul(0.5).add(0.6)) as N, k = fine ? float(16) as N : hash(seed.x.add(turn.mul(0.3)), 6).mul(2).add(1.3) as N, v0 = vec3(this.wind.x, 0, this.wind.y).mul(puff.mul(0.5)).add(vec3(hash(seed.x.add(turn.mul(0.05)), 7).sub(0.5), hash(seed.x.add(turn.mul(0.071)), 3).mul(1.5).add(0.7), hash(seed.y.add(turn.mul(0.09)), 8).sub(0.5)).mul(fine ? 1 : 1.7)) as N, way = fly(v0, k, t, puff), lift = fine ? t.mul(hash(seed.y, 9).mul(0.55).add(0.35)) : float(0)
       const wide = hash(seed.y, 12).pow(2).mul(1.3).add(0.5) as N, y = f.move(spot, 0.4, 2) as N, at = spot.add(way.at.xz) as N, base = vec3(at.x.add(y.x).add(cameraPosition.x), y.y.add(U.tide).add(way.at.y).add(lift).add(fine ? wide.mul(0.17) : float(0.12)).sub(drop(at)), at.y.add(y.z).add(cameraPosition.z)) as N, on = step(0.02, live) as N, away = at.length() as N
       const half = (fine ? vec2(t.mul(1.1).add(0.45), t.mul(0.3).add(0.2)).mul(wide) : vec2(t.mul(0.55).add(0.22), t.mul(0.35).add(0.16))) as N, m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }); m.positionNode = card(base, way.speed, half.x.mul(on), half.y.mul(on))
       const q = varying(p.xy) as N, id = varying(seed.x.add(turn.mul(0.0173)).fract()) as N, show = varying(live.mul(smoothstep(0, 0.12, age)).mul(age.oneMinus().pow(fine ? 1.8 : 1.2)).mul(smoothstep(side * 0.5, side * 0.34, away)).mul(smoothstep(0.8, 3, away))) as N
-      m.outputNode = vec4(glow(), fine ? mist(q, id, varying(age)).mul(show).mul(this.veil).mul(0.34) : drops(q, id, varying(half), varying(way.speed.length().div(120)), varying(away.mul(this.pixel))).mul(show).mul(this.torn)) as N; this.crests.push(new THREE.Mesh(g, m))
+      m.outputNode = vec4(glow(), fine ? mist(q, id, varying(age)).mul(show).mul(this.veil).mul(0.34) : drops(q, id, varying(half), varying(way.speed.length().div(120)), varying(away.mul(this.pixel))).mul(show).mul(this.torn)).mul(vec4(1, 1, 1, outside())) as N; this.crests.push(new THREE.Mesh(g, m))
     }
     { // Off the boat: thrown by the simulation into a ring that writes over the oldest.
       const g = quad(BOW); for (let i = 0; i < BOW; i++) { this.data[i * 8 + 3] = -99; this.data[i * 8 + 7] = 2 } const a = this.a = new THREE.InstancedInterleavedBuffer(this.data, 8, 1); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('start', new THREE.InterleavedBufferAttribute(a, 4, 0)); g.setAttribute('thrown', new THREE.InterleavedBufferAttribute(a, 4, 4))
@@ -54,7 +58,7 @@ export class Spray {
       const at = from.xyz.add(way.at).add(vec3(0, t.mul(fine).mul(seed.mul(0.5).add(0.3)), 0)) as N, base = vec3(at.x.sub(this.eyeAt.x).add(cameraPosition.x), at.y, at.z.sub(this.eyeAt.y).add(cameraPosition.z)) as N, on = select(t.greaterThan(life), float(0), float(1)) as N, away = base.sub(cameraPosition).length() as N
       const half = (mix as N)((mix as N)(vec2(t.mul(0.9).add(0.14), t.mul(0.75).add(0.12)), vec2(t.mul(0.8).add(0.2), t.mul(0.42).add(0.11)), sheet), vec2(t.mul(0.75).add(0.17), t.mul(0.6).add(0.14)).mul(seed.mul(0.9).add(0.55)), fine) as N, m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }); m.positionNode = card(base, way.speed, half.x.mul(on), half.y.mul(on))
       const q = varying(p.xy) as N, id = varying(seed) as N, show = varying(smoothstep(0, 0.06, age).mul(age.oneMinus().pow(1.6)).mul(smoothstep(0.8, 2.6, away))) as N, white = varying(sheet) as N, misty = varying(fine) as N
-      m.outputNode = vec4(glow(), max(drops(q, id, varying(half), varying(way.speed.length().div(120)), varying(away.mul(this.pixel)), white).mul(misty.oneMinus()), mist(q, id, varying(age)).mul(misty.mul(0.15).add(white.mul(0.11)))).mul(show)) as N; this.bow = new THREE.Mesh(g, m)
+      m.outputNode = vec4(glow(), max(drops(q, id, varying(half), varying(way.speed.length().div(120)), varying(away.mul(this.pixel)), white).mul(misty.oneMinus()), mist(q, id, varying(age)).mul(misty.mul(0.15).add(white.mul(0.11)))).mul(show).mul(outside())) as N; this.bow = new THREE.Mesh(g, m)
     }
     for (const m of [...this.crests, this.bow]) { m.frustumCulled = false; m.renderOrder = 8; this.group.add(m) }
   }
@@ -78,6 +82,24 @@ export class Spray {
       this.throw(px, py, pz, ahead * c - out * s, up, ahead * s + out * c, R() < 0.18 ? 9 + 12 * R() : R() < 0.2 ? 4.2 + 1.6 * R() : 1.15 + 2.2 * R() ** 1.5, time)
     }
   }
+  /** Water falling out of the holes in her bulwark: litres a second from each. */
+  drain(b: Vessel, holes: { x: number; side: number; flow: number }[], dt: number, time: number) {
+    const R = Math.random, c = Math.cos(b.heading), s = Math.sin(b.heading); this.small = true
+    for (const h of holes) { if (h.flow < 0.25) continue; let n = Math.min(h.flow * 2.5, 9) * dt; for (; n > R(); n--) { const x = h.x + (R() - 0.5) * 0.2, [px, py, pz] = b.world(x, sheer(x) - 0.175 + 0.02 * R(), h.side * (breadth(x) + 0.03)), out = (0.2 + 0.3 * R()) * Math.min(h.flow / 3, 1.3) * h.side, ahead = b.u * 0.9; this.throw(px, py, pz, ahead * c - out * s, -0.1, ahead * s + out * c, 1.3 + 1.5 * R(), time) } } this.small = false
+  }
+  /** The exhaust: cooling water spat out in gulps with the gas, and a little white smoke that the wind takes. work: 0 stopped, 1 full revs. How much is estimated from other wet exhausts. */
+  exhaust(b: Vessel, dt: number, time: number, work: number) {
+    if (work <= 0) return; const R = Math.random, c = Math.cos(b.heading), s = Math.sin(b.heading), [ex, ey, ez] = EXHAUST, [px, py, pz] = b.world(ex, ey, ez - 0.04), out = -1; this.small = true; this.gulp += dt * (1.3 + 3.2 * work)
+    const spit = Math.max(Math.sin(this.gulp * 2 * Math.PI) + 0.25 * Math.sin(this.gulp * 17), 0) ** 2, send = (v: number, up: number, drag: number, wide: number) => { const o = out * v, a = b.u * 0.9 + (R() - 0.5) * wide; this.throw(px + (R() - 0.5) * 0.05, py + (R() - 0.5) * 0.04, pz + (R() - 0.5) * 0.05, a * c - o * s, up, a * s + o * c, drag, time) }
+    for (let n = (6 + 34 * work) * spit * dt; n > R(); n--) send((0.5 + 1.5 * work) * (0.5 + 0.7 * R()), 0.1 + 0.25 * R(), R() < 0.25 ? 4.3 + R() : 1.5 + 2 * R(), 0.35)
+    for (let n = (2 + 7 * work) * dt; n > R(); n--) send(0.5 + 0.9 * work, 0.25 + 0.3 * R(), 7 + 3 * R(), 0.4); this.small = false
+  }
+  /** Off the tinny: little sheets thrown aside as she meets a wave or runs at speed. */
+  tinny(t: Tinny, dt: number, time: number) {
+    const hard = t.slam + Math.max(t.u - 2.2, 0) * 0.22, back = Math.min(Math.max(t.u - 2.5, 0) / 2, 1) * 0.85; if (t.aground || hard < 0.45) return; const R = Math.random, c = Math.cos(t.heading), s = Math.sin(t.heading); this.small = true
+    for (let n = Math.min((hard - 0.4) ** 1.5 * 42, 90) * dt; n > R(); n--) { const side = R() < 0.5 ? -1 : 1, [x, y, z] = t.world(0.7 - 0.8 * R() - back, 0.1, side * 0.56), out = side * (0.7 + 1.1 * R()) * Math.min(hard, 1.8), a = t.u * (0.55 + 0.3 * R()); this.throw(x, y, z, a * c - out * s, (0.4 + 0.9 * R()) * Math.min(hard, 1.8), a * s + out * c, R() < 0.2 ? 9 + 8 * R() : 1.4 + 2.5 * R(), time) } this.small = false
+  }
+  private gulp = 0
   /** pixel: width of one pixel, a metre away. */
   update(x: number, z: number, f: Field, wind: number, from: number, time: number, on: boolean, pixel: number) {
     const m = (v: number, side: number) => v / side - Math.floor(v / side), [a, b] = heading(from), dx = x - f.drift.x, dz = z - f.drift.z; this.time.value = time; this.pixel.value = pixel * 0.75; this.wind.value.set(a * wind, b * wind)

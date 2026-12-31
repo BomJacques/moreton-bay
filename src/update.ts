@@ -5,10 +5,11 @@ import { barIn } from './loading.ts'
 export function startUpdates(box: HTMLElement, text: HTMLElement, button: HTMLButtonElement) {
   if (location.protocol !== 'bay:') return
   const mb = (n: number) => `${Math.max(n / 1e6, 0.1).toFixed(1)} MB`
+  let fails = 0
   const show = (r: Report) => {
-    box.hidden = false; busy(r); const set = (t: string, b: string, next: string | null) => { text.textContent = t; button.textContent = b; button.disabled = next === null; button.onclick = next ? () => { button.blur(); void go(next) } : null }
+    if (r.step === 'failed') fails++; box.hidden = false; busy(r); const set = (t: string, b: string, next: string | null) => { text.textContent = t; button.textContent = b; button.disabled = next === null; button.onclick = next ? () => { button.blur(); void go(next) } : null }
     if (r.step === 'looking') set('Looking…', 'Check for updates', null); else if (r.step === 'latest') set(`${r.running} is the latest`, 'Check again', 'check'); else if (r.step === 'found') set(`Version ${r.version}`, r.size ? `Update (${mb(r.size)})` : 'Update', 'fetch'); else if (r.step === 'whole') set(`Version ${r.version} needs a full download`, 'Open page', 'page')
-    else if (r.step === 'fetching') set(`Fetching ${Math.min(Math.round((r.done + (r.now ?? 0)) / Math.max(r.size, 1) * 100), 100)}%`, 'Update', null); else if (r.step === 'ready') set(`Version ${r.version} is ready`, 'Restart', 'restart'); else if (r.step === 'failed') set(/net::|fetch|timeout|abort/i.test(r.error) ? 'No answer from GitHub' : r.error, 'Try again', 'check'); else set(`Version ${r.running}`, 'Check for updates', 'check')
+    else if (r.step === 'fetching') set(`Fetching ${Math.min(Math.round((r.done + (r.now ?? 0)) / Math.max(r.size, 1) * 100), 100)}%`, 'Update', null); else if (r.step === 'ready') set(`Version ${r.version} is ready`, 'Restart', 'restart'); else if (r.step === 'failed') set(/net::|fetch|timeout|abort/i.test(r.error) ? 'No answer from GitHub' : r.error, fails > 1 ? 'Open page' : 'Try again', fails > 1 ? 'page' : 'check'); else set(`Version ${r.running}`, 'Check for updates', 'check')
   }
   const busy = (r: Report) => barIn(box, r.step === 'looking' ? null : r.step === 'fetching' ? (r.done + (r.now ?? 0)) / Math.max(r.size, 1) : undefined)
   const go = async (what: string) => {

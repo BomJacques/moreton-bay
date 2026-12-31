@@ -55,7 +55,7 @@ export class TerrainView {
     const drySand = vec3(0.56, 0.49, 0.38), wetSand = vec3(0.36, 0.31, 0.23), mud = vec3(0.13, 0.12, 0.085)
     // Pixels that still show sea at beach height are shoreline mismatches: use sand there.
     const dry = (n1: any, n2: any, n3: any): any => {
-    const sea = smoothstep(0.95, 1.25, s.b.div(s.r.add(0.02))).mul(float(1).sub(smoothstep(1.5, 4, h)))
+    const sea = smoothstep(0.95, 1.25, s.b.div(s.r.add(0.02))).mul(float(1).sub(smoothstep(1.5, 4, h))).max((smoothstep(0.76, 0.98, s.b.div(s.r.add(0.02))) as any).mul(smoothstep(1.05, 1.2, s.g.div(s.r.add(0.01)))).mul(float(1).sub(smoothstep(1.5, 3, h))))
     const under: any = crowns.mul(U.trees).mul(float(1).sub(smoothstep(500, FAR, dist)))          // leaf litter in the shade of the crowns
     const land0 = mix(mix(refl.mul(mix(n1.mul(0.2), n1.mul(0.95).add(n2.mul(0.5)), green).mul(near).add(1)), drySand, white.max(sea)), vec3(0.4), U.colour.oneMinus()), land1 = mix(land0, (vec3(0.1, 0.075, 0.048) as any).mul(n1.mul(0.35).add(mx_noise_float(w.div(0.09)).mul(0.5)).add(n3.mul(0.35)).add(1)), under.mul(0.85)) as any
     const spots = smoothstep(0.05, 0.4, mx_noise_float(w.div(1.1)).mul(0.6).add(mx_noise_float(w.div(0.37)).mul(0.45))), wild = land1.mul(mix(float(1), mix(float(0.34), float(0.26).add(spots.mul(0.85)), smoothstep(120, 30, dist)), under)) as any

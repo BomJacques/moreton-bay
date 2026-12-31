@@ -15,8 +15,8 @@ function proper(m) {
   if (Object.keys(m.files).some(f => !held.has(f)) || !m.files['index.html']) throw new Error('The list of files is damaged.'); return m
 }
 class Updater {
-  /** root: the bay as packed. store: where new files go. own: the list of the packed files. shell: which make of program this is. get(url): bytes. base: address of the project's releases. */
-  constructor({ root, store, own, shell, get, base }) { Object.assign(this, { root, store, own, shell, get, base }); this.now = own; this.next = null; this.state = { step: 'idle', done: 0, size: 0, error: '' }; this.start() }
+  /** root: the bay as packed. store: where new files go. own: the list of the packed files. shell: which make of program this is. get(url): bytes. base: address of the project's releases. rest: how long to wait before trying again, in ms. */
+  constructor({ root, store, own, shell, get, base, rest = 2000 }) { Object.assign(this, { root, store, own, shell, get, base, rest }); this.now = own; this.next = null; this.state = { step: 'idle', done: 0, size: 0, error: '' }; this.start() }
   file(hash) { return path.join(this.store, 'files', hash) }
   /** The latest version kept here, if it is newer than the packed one, whole, and has not failed to start three times. */
   start() {
@@ -35,23 +35,32 @@ class Updater {
   have(f, list) { if (this.packed(f, list)) return true; try { return fs.statSync(this.file(list.files[f].sha256)).size === list.files[f].size } catch { return false } }
   async check() {
     if (this.busy) return this.report(); this.busy = true; this.next = null; Object.assign(this.state, { step: 'looking', error: '', done: 0, size: 0 })
-    try {
-      const b = await this.get(`${this.base}/latest/download/update.json`); if (!b) { this.state.step = 'latest'; return this.report() }
-      if (b.length > 1e6) throw new Error('The list of files is damaged.'); const m = proper(JSON.parse(b.toString('utf8'))); if (!newer(m.version, this.now.version)) this.state.step = 'latest'
-      else if (m.shell !== this.shell) Object.assign(this.state, { step: 'whole', version: m.version })
-      else { this.next = m; this.need = m.packs.filter(p => p.files.some(f => !this.have(f, m))); Object.assign(this.state, { step: 'found', version: m.version, size: this.need.reduce((s, p) => s + p.size, 0) }) }
-    } catch (e) { Object.assign(this.state, { step: 'failed', error: e.message }) } finally { this.busy = false } return this.report()
+    try { await this.look() } catch (e) { this.failed(e) } finally { this.busy = false } return this.report()
+  }
+  /** Reads the list of the newest version and says what has to be fetched. */
+  async look() {
+    const b = await this.get(`${this.base}/latest/download/update.json`); if (!b) { this.next = null; this.state.step = 'latest'; return }
+    if (b.length > 1e6) throw new Error('The list of files is damaged.'); const m = proper(JSON.parse(b.toString('utf8'))); this.next = null; if (!newer(m.version, this.now.version)) this.state.step = 'latest'
+    else if (m.shell !== this.shell) Object.assign(this.state, { step: 'whole', version: m.version })
+    else { this.next = m; this.need = m.packs.filter(p => p.files.some(f => !this.have(f, m))); Object.assign(this.state, { step: 'found', version: m.version, size: this.need.reduce((s, p) => s + p.size, 0), done: 0 }) }
   }
   async fetch() {
-    if (this.busy || !this.next) return this.report(); this.busy = true; const m = this.next; this.state.step = 'fetching'
+    if (this.busy || !this.next) return this.report(); this.busy = true; this.state.step = 'fetching'
     try {
-      fs.mkdirSync(path.join(this.store, 'files'), { recursive: true })
-      for (const p of this.need) {
-        const b = await this.get(`${this.base}/latest/download/${p.name}`, n => { this.state.now = n }); if (!b || b.length !== p.size || sha(b) !== p.sha256) throw new Error('What arrived was not what was sent. Try again.')
-        const all = gunzipSync(b, { maxOutputLength: MOST }); let at = 0; for (const f of p.files) { const v = m.files[f], part = all.subarray(at, at += v.size); if (part.length !== v.size || sha(part) !== v.sha256) throw new Error('What arrived was not what was sent. Try again.'); if (!this.have(f, m)) { fs.writeFileSync(this.file(v.sha256) + '.new', part); fs.renameSync(this.file(v.sha256) + '.new', this.file(v.sha256)) } } this.state.done += p.size; this.state.now = 0
-      }
-      if (Object.keys(m.files).some(f => !this.have(f, m))) throw new Error('Some files are missing. Try again.'); this.save({ list: m, tries: 0 }); this.tidy(m); this.state.step = 'ready'
-    } catch (e) { Object.assign(this.state, { step: 'failed', error: e.message, done: 0 }) } finally { this.busy = false } return this.report()
+      // A dropped connection, or a newer version put up since the list was read, is met by reading the list again and going on: what has arrived is kept.
+      for (let go = 1; ; go++) try { await this.bring(); break } catch (e) { if (go === 3) throw e; await new Promise(f => setTimeout(f, this.rest * go)); this.state.now = 0; try { await this.look() } catch { /* still no answer: the old list will do */ } if (!this.next) return this.report(); this.state.step = 'fetching' }
+    } catch (e) { this.failed(e) } finally { this.busy = false } return this.report()
+  }
+  /** Says why, and leaves a note of it beside the updates. */
+  failed(e) { Object.assign(this.state, { step: 'failed', error: e.message, done: 0, now: 0 }); try { fs.mkdirSync(this.store, { recursive: true }); fs.writeFileSync(path.join(this.store, 'last-failure.txt'), `${new Date().toISOString()} running ${this.now.version}, wanted ${this.next?.version ?? this.state.version ?? 'unknown'}: ${e.message}\n`) } catch { /* the reason is still shown */ } }
+  async bring() {
+    const m = this.next
+    fs.mkdirSync(path.join(this.store, 'files'), { recursive: true })
+    for (const p of this.need) {
+      const b = await this.get(`${this.base}/latest/download/${p.name}`, n => { this.state.now = n }); if (!b || b.length !== p.size || sha(b) !== p.sha256) throw new Error('What arrived was not what was sent. Try again.')
+      const all = gunzipSync(b, { maxOutputLength: MOST }); let at = 0; for (const f of p.files) { const v = m.files[f], part = all.subarray(at, at += v.size); if (part.length !== v.size || sha(part) !== v.sha256) throw new Error('What arrived was not what was sent. Try again.'); if (!this.have(f, m)) { fs.writeFileSync(this.file(v.sha256) + '.new', part); fs.renameSync(this.file(v.sha256) + '.new', this.file(v.sha256)) } } this.state.done += p.size; this.state.now = 0
+    }
+    if (Object.keys(m.files).some(f => !this.have(f, m))) throw new Error('Some files are missing. Try again.'); this.save({ list: m, tries: 0 }); this.tidy(m); this.state.step = 'ready'
   }
   /** Lets go of files that neither the running version nor the new one uses. */
   tidy(m) { const keep = new Set([...Object.values(m.files), ...Object.values(this.now.files)].map(v => v.sha256)); for (const f of fs.readdirSync(path.join(this.store, 'files'))) if (!keep.has(f)) try { fs.unlinkSync(this.file(f)) } catch { /* in use: next time */ } }

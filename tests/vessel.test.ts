@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { gustTile, lullAt, puff } from '../src/sim/weather.ts'
 import { Vessel, STEP, type Around } from '../src/sim/vessel.ts'
 import { KETCH, volume, sheer, width, belly } from '../src/sim/ketch.ts'
 const calm = (o: Partial<Around> = {}): Around => ({ surface: () => 0, bed: () => -10, mud: () => 0, flow: [0, 0], wind: [0, 0], ...o })
@@ -77,4 +78,10 @@ test('aground on a falling tide she falls over on her side, and stands up again 
   for (let i = 0; i < 30; i++) { tide = -1.3 - 0.9 * i / 29; go(b, w, 2) } go(b, w, 30); console.log('lean with no water left', most().toFixed(0), 'degrees, weight on the ground', b.aground.toFixed(2)); assert.ok(most() > 32 && most() < 42 && b.aground > 0.95, `${most()} ${b.aground}`)
   for (let i = 0; i < 40; i++) { tide = -2.2 + 0.9 * i / 39; go(b, w, 2) }
   for (let i = 0; i < 60; i++) { tide = -1.3 + 1.5 * i / 59; go(b, w, 2) } go(b, w, 60); assert.ok(most() < 3, `${most()}`)
+})
+test('gusts reach the sails: she leans to them and surges, and stays upright and in hand', () => {
+  const noise = gustTile(), T = 330 * 12, go2 = (kn: number, gust: number) => { const b = new Vessel(KETCH), W = kn / KN, way = [0, W] as [number, number], w = calm({ wind: way }); b.hoist = 1; b.u = 3; let t = 0, lo = 9, hi = 0, most = 0, off = 0, least = 9, best = 0, sum = 0
+    for (let i = 0; i < 400 * 60; i++) { t += 1 / 60; const p = puff(noise, T, gust, lullAt(W), b.x, b.z, 0, W * t, W * t * 0.72, 0); way[1] = W * p; lo = Math.min(lo, p); hi = Math.max(hi, p); b.helm = Math.max(-1, Math.min(1, -b.heading * 4 - b.r * 4)); b.run(1 / 60, w); if (t > 60) { most = Math.max(most, Math.abs(b.roll)); off = Math.max(off, Math.abs(b.heading)); least = Math.min(least, b.u); best = Math.max(best, b.u); sum += b.u / 340 / 60 } } return { lo, hi, most: most * 57.3, off: off * 57.3, least: least * KN, best: best * KN, sum: sum * KN } }
+  const still = go2(15, 0), puffy = go2(15, 0.43), hard = go2(25, 0.4); for (const [n, q] of [['steady 15 kn', still], ['gusty 15 kn', puffy], ['gusty 25 kn', hard]] as const) console.log(n, Object.entries(q).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', '))
+  assert.ok(puffy.hi > 1.5 && puffy.lo < 0.9); assert.ok(puffy.most > still.most + 1 && puffy.best - puffy.least > 0.5); assert.ok(hard.most < 45 && puffy.off < 25 && hard.off < 45 && Math.abs(puffy.sum - still.sum) < 1.5)
 })

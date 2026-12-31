@@ -28,7 +28,18 @@ Labels: **Measured** (instrument or survey), **Modelled** (published model or pr
 [DEA Tidal Composites](https://knowledge.dea.ga.gov.au/), Sentinel-2, 2024 low tide, CC BY 4.0. **Measured** by satellite, sampled at 12.5 m. Under deep or murky water it shows the water, not the bottom, so the sea floor colour there is *estimated*.
 
 ## Tangalooma Wrecks
-Line about 430 m long, from E 536448 N 6995663 to E 536522 N 6995239, read off the satellite picture (**measured**, to about 10 m). The 15 hull shapes and sizes are *invented* stand-ins.
+Line about 430 m long, from E 536448 N 6995663 to E 536522 N 6995239, read off the satellite picture (**measured**, to about 10 m).
+
+| What | Kind | From |
+|---|---|---|
+| The fifteen names; sunk from 1963 to 1984 | published | [Tangalooma Island Resort](https://www.tangalooma.com/moreton-island/tangalooma-wrecks) |
+| Which lies next to which, from south to north; Bermagui and Pelican wholly under water; Remora blown in two; Maryborough a bucket dredge of 1885, Echeneis a suction dredge, Bream a hopper barge, Kookaburra a small steam launch | published | [Tangatours snorkel guide](https://www.vacayit.com/tangatours-snorkel-tangalooma-wrecks-tour). Within a pair the order is not given: **guessed** |
+| Uki 47 x 11 m, Bermagui 44 x 10 m | published | Wikipedia: [Uki](https://en.wikipedia.org/wiki/HMAS_Uki), [Bermagui](https://en.wikipedia.org/wiki/HMAS_Bermagui) |
+| Groper 160 ft | published, one source, not confirmed | [a history of Brisbane River hulks](https://core.ac.uk/download/15094197.pdf), seen only as a search summary |
+| Tall boiler beside a bare deckhouse frame, dredge tower and ladder, sloping bow, leaning funnel | from an old photo of the user's; which wreck each belongs to is **guessed** | |
+| All other sizes, kinds not named above, lean, height above the water | **estimated** | |
+| Rust: its colours, the dark band up to about 2 m above the middle level, how the oysters lie | **estimated** by eye | |
+| Rust: its pits, runs, torn edges, and the size of the riveted plates | **invented** (`src/render/rust.ts`) | |
 
 ## Tides
 [Maritime Safety Queensland tidal planes 2026](https://www.msq.qld.gov.au/_/media/tmronline/msqinternet/msqfiles/home/tides/tidal-planes/2026-semidiurnal-tidal-planes.pdf), metres above LAT. **Modelled** (predictions from gauge records). Read directly.
@@ -73,6 +84,7 @@ Brisbane Bar gauge recordings (**Measured**) and interval predictions to 2027 (*
 ### Live weather
 [Open-Meteo](https://open-meteo.com/) forecast and [marine](https://open-meteo.com/en/docs/marine-weather-api) services, [CC BY 4.0, free for non-commercial use](https://open-meteo.com/en/terms). **Modelled**, hourly, yesterday to six days ahead, fetched when the page opens and every half hour. Weather for 27.20 S 153.25 E (the bay), swell for 27.10 S 153.60 E (offshore). Only those fixed places are sent.
 - Straight from the service: wind, its direction, rain, cloud share, swell.
+- Checked once, 31 December 2026: with the forecast's wind the wave model gives 0.8 to 1.0 m in open water; the state's Woorim buoy (27.066 S 153.215 E) had **measured** 0.90 m, 3.9 s, at 14:30. Other forecast models gave 6 to 23 knots for 16:00 that day against this one's 15.
 - **Estimated** from its figures: gust strength, cloud base (125 m for each degree between air and dew point), cloud tops, shower peaks (4 times the hour's rain), haze from its visibility.
 - Thunderstorms are not placed: the forecast says there may be one, not where. Heavy rain and tall cloud stand in for them.
 
@@ -235,6 +247,9 @@ Built by `tools/build_redcliffe.py`; shown and described in `docs/redcliffe.md`.
 | Mullet leap more by day | published; the museum says they rarely leap at night | [Australian Museum](https://australian.museum/learn/animals/fishes/why-do-mullet-leap/) |
 | Fish leaping at night, now and then | **local knowledge** from the user | |
 | Height, length and number of leaps | **estimated** | |
+| Dolphins of two kinds, Indo-Pacific bottlenose and Australian humpback, in the bay all year | published | [Queensland Parks](https://parks.qld.gov.au/parks/moreton-bay/about/culture/dolphins) |
+| Bottlenose groups of about 3 to 6; adults over 2 m | published | [survey of the bay in 2000](https://connectsci.au/wr/article/35/7/593/40073/A-robust-baseline-for-bottlenose-dolphin-abundance) |
+| Dolphin shapes, speeds, times under water, leaps, how often they come by, riding the bow | **estimated** | |
 
 ## Fishing (29 December 2026)
 | What | Kind | From |
@@ -245,6 +260,21 @@ Built by `tools/build_redcliffe.py`; shown and described in `docs/redcliffe.md`.
 | Depths, usual and largest sizes, weight for length, strength, speed, other months and hours, how often they bite | **estimated**; bites come much sooner than in life | |
 | Sea floor under the bait | the habitat maps above | |
 | No-fishing (green) zones of the Moreton Bay Marine Park | **missing**: the pages that hold their boundaries refused to open | |
+
+## Boat's gear and damage (31 December 2026)
+| What | Kind |
+|---|---|
+| Depth sounder, GPS chart and autopilot | **invented** instruments that read the program's own depths and position. Not for navigation |
+| Exhaust and waste outlets on the port side, by the middle of the cockpit at the waterline; plough anchor; 6 hp Evinrude, almost black | **remembered** by the user; their sizes are **estimated** |
+| Tinny's weight, lift and speed (11 knots flat out) | **estimated** |
+| Tinny's V wave: angle 19.5 degrees a side up to 4 knots, 17.5 at 6, 11 at 10 | **modelled** after [Rabaud and Moisy, 2013](https://arxiv.org/pdf/1304.2653), who found that boats fast for their length leave a narrower V than Kelvin's |
+| Height of those waves; width, whiteness and life of the wash | **estimated** by eye from 14 photos of small dinghies, none of them 2.5 m long and none with its speed given |
+| Rise of her bow, 0.55 m from the lowest deck edge | **measured** from two side-on photos of her: 0.49 and 0.51 m, drawn a touch higher |
+| Two genoa sheet winches on each side of the cockpit | **remembered** by the user; size and exact place **estimated** |
+| Steel eyelets in the back corners of the headsails and the genoa's front corner | asked for by the user; size and place **estimated** |
+| How torn sails go to rags, and how much her wash flattens waves (a third of a metre at most) | **estimated** by eye |
+| Wind that tears each sail or breaks a mast, size of a hole and how fast it lets water in, pump | **estimated** |
+| Beach on the bay side of Moreton Island, out to 110 m: depth = 0.1 x distance^(2/3) | **estimated** from a general rule for fine sand (`tools/build_beach.py`): the 25 m survey cells are too coarse there |
 
 ## Gaps
 1. **Eastern water clarity** has no station data in the files found.

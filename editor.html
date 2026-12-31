@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Boat editor</title>
+<style>
+:root { --ink:#1d2a33; --soft:#566671; --line:#d3dbe0; --bg:#eef2f4; --panel:#fff; --blue:#14608f; --pick:#dcebf5; font:14px/1.45 "Segoe UI",system-ui,sans-serif; color:var(--ink) }
+* { box-sizing:border-box } html,body { margin:0; height:100% } [hidden] { display:none !important }
+body { display:grid; grid-template:"bar bar bar" auto "left view right" minmax(0,1fr) / 260px minmax(0,1fr) 320px; height:100vh; height:100dvh; overflow:hidden; background:var(--bg) }
+button,select,input,textarea { font:inherit; color:inherit; border:1px solid var(--line); border-radius:6px; background:#fff; padding:5px 10px; min-height:32px } button { cursor:pointer; white-space:nowrap } button:hover:enabled { border-color:var(--blue) } button:disabled { opacity:.4; cursor:default }
+button.on { background:var(--blue); border-color:var(--blue); color:#fff } :focus-visible { outline:2px solid var(--blue); outline-offset:1px }
+header { grid-area:bar; display:flex; flex-wrap:wrap; align-items:center; gap:8px 20px; padding:8px 14px; background:var(--panel); border-bottom:1px solid var(--line) }
+.group { display:flex; align-items:center; gap:8px } .group > span { color:var(--soft) } .seg { display:flex } .seg button { border-radius:0; margin-left:-1px } .seg button:first-child { border-radius:6px 0 0 6px; margin:0 } .seg button:last-child { border-radius:0 6px 6px 0 } #cut { width:130px; padding:0; min-height:0 } #saved { margin-left:auto; color:var(--soft) }
+aside { background:var(--panel); min-width:0; min-height:0; display:flex; flex-direction:column } #left { grid-area:left; border-right:1px solid var(--line) } #side { grid-area:right; border-left:1px solid var(--line) }
+.top { padding:12px 14px 8px } .top input { width:100% } #tree,#right { flex:1; min-height:0; overflow-y:auto; padding:0 14px 14px } #right { padding-top:12px }
+#tabs { display:flex; border-bottom:1px solid var(--line) } #tabs button { flex:1; border:0; border-bottom:3px solid transparent; border-radius:0; background:none; color:var(--soft); padding:9px 4px 7px } #tabs button.on { border-bottom-color:var(--blue); color:var(--ink); font-weight:600 } #tabs [data-tab=objects] { display:none }
+details { border-top:1px solid var(--line) } summary { cursor:pointer; padding:8px 2px; font-weight:600 } summary small { font-weight:400; color:var(--soft) } details > div { padding-bottom:8px }
+.row { display:flex; align-items:center; border-radius:6px } .row:hover { background:var(--bg) } .row.on { background:var(--pick) } .row button { border:0; background:none } .row .name { flex:1; min-width:0; text-align:left; white-space:normal; padding:4px 8px } .row .eye { color:var(--soft); font-size:12.5px; padding:4px 7px } .row .eye:hover { color:var(--blue) } .row.off .name { color:#8a969e }
+#view { grid-area:view; position:relative; overflow:hidden; min-height:0 } canvas { display:block; position:absolute; inset:0; touch-action:none }
+#tip { position:absolute; left:12px; bottom:12px; background:#fffe; padding:8px 12px; border-radius:6px; max-width:min(460px,calc(100% - 24px)); font-size:13px } #tip button { float:right; margin:0 0 4px 10px; min-height:26px; padding:2px 8px } #dist { position:absolute; left:12px; top:12px; background:var(--ink); color:#fff; padding:6px 12px; border-radius:6px } #dist:empty { display:none }
+.grip { position:absolute; width:16px; height:16px; margin:-8px 0 0 -8px; background:#fff; border:2px solid var(--blue); border-radius:3px; cursor:grab; touch-action:none } .grip:hover,.grip.held { background:var(--blue) } .frame { position:absolute; border:1px dashed var(--blue); background:#14608f22; pointer-events:none }
+h2 { font-size:15px; font-weight:600; margin:18px 0 6px } h2:first-child { margin-top:0 } h3 { font-size:14px; font-weight:600; margin:16px 0 4px } p { margin:4px 0 10px; color:var(--soft) }
+.trio { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px } .trio label { font-size:12.5px; color:var(--soft) } .trio input { width:100%; text-align:right; padding:5px 6px; color:var(--ink) }
+.bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0 } label.tick { display:flex; gap:8px; align-items:center; margin:12px 0 } label.tick input { min-height:0 } input[type=color] { width:44px; padding:2px } textarea { width:100%; min-height:72px; resize:vertical }
+.size { margin:0 0 12px } .size div:last-child { display:flex; gap:8px; align-items:center } .size input[type=range] { flex:1; min-width:0; padding:0; min-height:0 } .size input[type=number] { width:80px; text-align:right; padding:5px 6px }
+.log { border-top:1px solid var(--line); padding:9px 0 } .log p { margin:0 0 6px } .log button { margin-right:6px }
+body.touch button,body.touch select,body.touch input:not([type=checkbox]):not([type=range]) { min-height:40px } body.touch input,body.touch textarea,body.touch select { font-size:16px } body.touch .row button { min-height:42px } body.touch input[type=range] { min-height:36px } body.touch input[type=checkbox] { width:22px; height:22px }
+body.touch .trio input,body.touch .size input[type=number] { font-size:16px; padding:5px 4px } body.touch header { gap:6px 12px; padding:6px 10px } body.touch header button,body.touch header select { padding:5px 9px; min-height:38px } body.touch .group > span:not(.keep) { display:none } body.touch .grip { width:26px; height:26px; margin:-13px 0 0 -13px; border-radius:5px } body.touch .grip::after { content:""; position:absolute; inset:-9px } body:not(.touch) .fingers { display:none }
+header,#tabs,#view,.row { -webkit-user-select:none; user-select:none; touch-action:manipulation } #view { touch-action:none; -webkit-touch-callout:none } html,body { overscroll-behavior:none }
+.stale { position:fixed; inset:auto 0 0; z-index:9; display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; padding:14px 18px; background:var(--ink); color:#fff } .stale button { color:var(--ink) }
+@media (max-width:1150px) {
+  body { grid-template:"bar" auto "view" minmax(0,1fr) "right" minmax(230px,42%) / minmax(0,1fr) } #side { border:0; border-top:1px solid var(--line) } #tabs [data-tab=objects] { display:block }
+  #left { grid-area:right; border:0; margin-top:42px; z-index:1; display:none } body[data-tab=objects] #left { display:flex } header { gap:6px 14px; padding:8px 10px } #tip { font-size:12.5px }
+}
+/* An iPad on its side: the picture beside the panel, and the list of objects a tab of it. */
+@media (min-width:900px) and (max-width:1150px) and (orientation:landscape) { body { grid-template:"bar bar" auto "view right" minmax(0,1fr) / minmax(0,1fr) 310px } #side { border-top:0; border-left:1px solid var(--line) } #left { border-left:1px solid var(--line) } }
+</style>
+</head>
+<body data-tab="picked">
+<header>
+  <div class="group"><span>Click picks</span><div class="seg"><button data-level="object" class="on">Object</button><button data-level="piece">Piece</button><button data-level="face">Face</button></div><button id="out" class="fingers">Back out</button><button id="several" class="fingers">Several</button></div>
+  <div class="group"><button id="undo" disabled>Undo</button><button id="redo" disabled>Redo</button></div>
+  <div class="group"><span>Show</span><div class="seg"><button id="all">All</button><button id="below">Below deck</button><button id="outer">Outside</button></div></div>
+  <div class="group"><span>Look</span><div class="seg"><button data-look="free">Free</button><button data-look="side">Side</button><button data-look="top">Top</button><button data-look="front">Front</button></div></div>
+  <div class="group"><span class="keep">Cut away</span><select id="axis" aria-label="Cut away"><option value="">Nothing</option><option value="y">The top</option><option value="z">Starboard side</option><option value="x">The bow</option></select><input id="cut" type="range" min="0" max="1" step="0.002" value="0.5" aria-label="How much to cut away" hidden></div>
+  <div class="group"><span class="keep">Step</span><select id="step" aria-label="Step"><option value="1">1 mm</option><option value="5">5 mm</option><option value="10" selected>10 mm</option><option value="50">50 mm</option></select><button id="measure">Measure</button></div>
+  <span id="saved">Loading the boat…</span>
+</header>
+<aside id="left"><div class="top"><input type="search" id="find" placeholder="Find an object" aria-label="Find an object"></div><div id="tree"></div></aside>
+<main id="view"><div id="dist"></div><div id="tip"><button>Got it</button><b>Click an object</b>, then drag it to move it. Its arrows move it one way, the white squares resize a side, the rings turn it. Double-click to go in to a piece, and again for a face or corner. Esc comes back out.<br><b>The view</b> works as in Blender: hold the mouse wheel to turn it, with Shift to slide it, and roll it to zoom. <b>W A S D</b> move through the boat, E and Q up and down, Shift faster. Drag a frame to pick several. <b>Ctrl+B</b> bevels.</div></main>
+<aside id="side"><div id="tabs"><button data-tab="objects">Objects</button><button data-tab="picked" class="on">Selected</button><button data-tab="sizes">Main sizes</button><button data-tab="changes">Changes</button></div><div id="right"></div></aside>
+<script type="module" src="/src/editor.ts"></script>
+</body>
+</html>

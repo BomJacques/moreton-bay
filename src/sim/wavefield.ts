@@ -25,8 +25,8 @@ export function steepen(along: number, period: number): number {
 export interface Local { chop: number; period: number; swell: number; swellFrom: number; lee: number; depth: number; lobes: { from: number; share: number }[] }
 export const FAN = 5
 export class WaveField {
-  bed = new Float32Array(WN * WN)
-  constructor(raw: Uint16Array) { const s = (CELLS - 1) / WN; for (let j = 0; j < WN; j++) for (let i = 0; i < WN; i++) { let t = 0, n = 0; for (let b = 2; b < s; b += 4) for (let a = 2; a < s; a += 4) { t += raw[(j * s + b) * CELLS + i * s + a] / 100 - 100; n++ } this.bed[j * WN + i] = t / n } }
+  bed = new Float32Array(WN * WN); /** Of a square that is part land: how deep its water is on average, and the middle of that water. The land must not count, or the waves off a beach come out far too small. NaN where there is next to none. */ private shore = new Float32Array(WN * WN * 3).fill(NaN)
+  constructor(raw: Uint16Array) { const s = (CELLS - 1) / WN; for (let j = 0; j < WN; j++) for (let i = 0; i < WN; i++) { let t = 0, n = 0, w = 0, k = 0, u = 0, v = 0; for (let b = 2; b < s; b += 4) for (let a = 2; a < s; a += 4) { const h = raw[(j * s + b) * CELLS + i * s + a] / 100 - 100; t += h; n++; if (h < -0.4) { w += h; k++; u += (a + 0.5) / s; v += (b + 0.5) / s } } this.bed[j * WN + i] = t / n; if (k > n * 0.06 && k < n * 0.97) this.shore.set([w / k, u / k, v / k], (j * WN + i) * 3) } }
   private at(x: number, z: number): number { const i = Math.floor((x + HALF) / SIZE * WN), j = Math.floor((z + HALF) / SIZE * WN); return i < 0 || j < 0 || i >= WN || j >= WN ? NaN : this.bed[j * WN + i] }
   /** Beyond the map: open ocean to the north and east, the rest of the bay (about 7 m deep, 20 km long) to the south, land to the west. */
   private beyond(x: number, z: number): 'ocean' | 'bay' | 'land' { return z < -HALF && x > -8000 || x > HALF ? 'ocean' : z > HALF && x > -9000 && x < 13500 ? 'bay' : 'land' }
@@ -59,8 +59,8 @@ export class WaveField {
   map(w: Weather, tide: number, flow?: (x: number, z: number) => [number, number]): Float32Array {
     const out = new Float32Array(WN * WN * 4), cell = SIZE / WN, [wx, wz] = heading(w.from)
     for (let j = 0; j < WN; j++) for (let i = 0; i < WN; i++) {
-      const o = j * WN + i, x = (i + 0.5) * cell - HALF, z = (j + 0.5) * cell - HALF, wet = this.bed[o] < tide, f = flow ? flow(x, z) : [0, 0] as [number, number]
-      const q = this.local(w, tide, x, z, f, wet ? undefined : 1); out[o * 4] = Math.hypot(q.chop, q.swell); out[o * 4 + 1] = q.period; out[o * 4 + 2] = q.lee; out[o * 4 + 3] = steepen(f[0] * wx + f[1] * wz, q.period)
+      const o = j * WN + i, part = this.shore[o * 3] === this.shore[o * 3], x = (i + (part ? this.shore[o * 3 + 1] : 0.5)) * cell - HALF, z = (j + (part ? this.shore[o * 3 + 2] : 0.5)) * cell - HALF, wet = this.bed[o] < tide, f = flow ? flow(x, z) : [0, 0] as [number, number]
+      const q = this.local(w, tide, x, z, f, part ? Math.max(tide - this.shore[o * 3], 0.4) : wet ? undefined : 1); out[o * 4] = Math.hypot(q.chop, q.swell); out[o * 4 + 1] = q.period; out[o * 4 + 2] = q.lee; out[o * 4 + 3] = steepen(f[0] * wx + f[1] * wz, q.period)
     }
     return out
   }

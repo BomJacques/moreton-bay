@@ -5,11 +5,11 @@ const HOUR = 3.6e6, TEN = 10 * HOUR, clamp = (v: number, a: number, b: number) =
 type Rows = Record<string, (number | null)[]>
 /** Day of the calendar in Queensland, as 2026-12-28. */
 export const dateOf = (ms: number) => new Date(ms + TEN).toISOString().slice(0, 10)
-/** One hour of forecast as the numbers the sky and sea are made from. Wind, direction, cloud share and rain are the service's. Gust strength, cloud base and top, and shower peaks are worked out from its figures with rules of thumb (estimated). */
+/** One hour of forecast as the numbers the sky and sea are made from. Wind, direction, cloud share and rain are the service's. Rain brings at least some cloud to fall from. Gust strength, cloud base and top, and shower peaks are worked out from its figures with rules of thumb (estimated). */
 export function hourFrom(h: number, w: Rows, i: number): Day['hours'][number] {
   const at = (k: string, none = 0) => { const v = w[k]?.[i]; return typeof v === 'number' && Number.isFinite(v) ? v : none }, wind = at('wind_speed_10m', 3), low = at('cloud_cover_low') / 100, mid = at('cloud_cover_mid') / 100, high = at('cloud_cover_high') / 100, rain = at('precipitation'), storm = at('weather_code') >= 95
   const base = clamp(125 * (at('temperature_2m', 24) - at('dew_point_2m', 18)), 350, 2200)        // where rising air turns to cloud: about 125 m for each degree between the air and its dew point
-  return [h, clamp(wind, 0.3, 45), at('wind_direction_10m'), clamp((at('wind_gusts_10m', wind * 1.6) / Math.max(wind, 1) - 1) / 2.5, 0.2, 0.5), clamp(1 - (1 - low) * (1 - mid * 0.5), 0.02, 0.97), base, base + 600 + 700 * low + (storm ? 3000 : rain > 0.1 ? 1600 : 0), clamp(Math.max(high, mid * 0.6), 0, 1), rain > 0.05 ? clamp(rain * 4, 0.5, 45) : 0]
+  return [h, clamp(wind, 0.3, 45), at('wind_direction_10m'), clamp((at('wind_gusts_10m', wind * 1.6) / Math.max(wind, 1) - 1) / 2.5, 0.2, 0.5), clamp(Math.max(1 - (1 - low) * (1 - mid * 0.5), rain > 0.05 ? 0.4 : 0), 0.02, 0.97), base, base + 600 + 700 * low + (storm ? 3000 : rain > 0.1 ? 1600 : 0), clamp(Math.max(high, mid * 0.6), 0, 1), rain > 0.05 ? clamp(rain * 4, 0.5, 45) : 0]
 }
 /** Sight in metres as thickness of haze, 1 for clear air. */
 export const hazeFrom = (sight: number) => clamp(28000 / Math.max(sight, 1000), 1, 3)

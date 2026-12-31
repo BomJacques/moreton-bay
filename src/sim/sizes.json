@@ -1,0 +1,22 @@
+{
+ "beam": 3.75,
+ "draft": 1.6,
+ "side": 1.05,
+ "bowRise": 0.55,
+ "sternRise": 0.17,
+ "bulwark": 0.19,
+ "sprit": 7.6,
+ "houseFoot": 1.255,
+ "houseTop": 1.045,
+ "roof": 2.44,
+ "wheelHeight": 1.36,
+ "wheelSide": 0.404,
+ "wheelSize": 0.37,
+ "mainMast": 1.47,
+ "mizzenMast": -4.45,
+ "portWide": 0.26,
+ "portTall": 0.15,
+ "portHeight": 1.305,
+ "standFloor": -0.615,
+ "engineFloor": -0.8
+}

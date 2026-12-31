@@ -1,10 +1,11 @@
 // The user's ketch as a shape. Proportions are measured off two side-on photos, scaled to a 12.9 m hull; what lies under water and her widths are estimated, except her draft of 1.6 m, which the user remembers.
 // Metres. x forward from the middle of the waterline, y up from the water, z to starboard.
 import type { Sail, VesselDefinition } from './vessel.ts'
-export const STERN = -6.7, BOW = 6.2, SPRIT = 7.6, HALF_LINE = 5.35, BEAM = 3.75, DRAFT = 1.6
+import { SIZE } from './sizes.ts'
+export const STERN = -6.7, BOW = 6.2, SPRIT = SIZE.sprit, HALF_LINE = 5.35, BEAM = SIZE.beam, DRAFT = SIZE.draft
 const clamp = (v: number, a = 0, b = 1) => Math.min(Math.max(v, a), b), part = (x: number) => clamp((x - STERN) / (BOW - STERN))
 /** Height of the top of her side: lowest about two thirds of the way back. */
-export const sheer = (x: number) => { const u = part(x); return u > 0.35 ? 1.05 + 0.6 * ((u - 0.35) / 0.65) ** 2 : 1.05 + 0.17 * ((0.35 - u) / 0.35) ** 2 }
+export const sheer = (x: number) => { const u = part(x); return u > 0.35 ? SIZE.side + SIZE.bowRise * ((u - 0.35) / 0.65) ** 2 : SIZE.side + SIZE.sternRise * ((0.35 - u) / 0.35) ** 2 }
 /** Half her width there. Ahead of the middle it eases in, then runs dead straight for the last 2.8 m, so her plates meet at the stem in a sharp edge, about 21 degrees each side of the middle line (user; angle by eye from the lift photos). */
 export const breadth = (x: number) => { const u = part(x); const t = (u - 0.45) / 0.55; return Math.max(BEAM / 2 * (t > 0.6 ? (1 - t) * 1.2 / 0.84 : t > 0 ? 1 - t * t / 0.84 : 1 - 0.6 * ((0.45 - u) / 0.45) ** 3), 0.004) }
 /** The bottom of her body, keel apart: a raked straight stem ahead, a counter that lifts clear of the water astern. */
@@ -26,12 +27,25 @@ const plates = (q: number, f: number, aft: number) => {
   const g = Math.min(f * 1.25, 1), k = g * (1 - aft), t = 0.3 - 0.06 * f + 0.1 * aft + 0.12 * k, side = 0.3 + (0.6 + 0.04 * aft) * g + 0.02 * k, low = 0.07 - 0.05 * k, foot = 0.07 + 0.19 * g * aft + 0.03 * k, shelf = t - 0.065, flat = foot + (side - foot) * (shelf - low) / (t - low), inner = flat + (0.64 - flat) * k; q = clamp(q)
   return q > t ? side + (1 - side) * (q - t) / (1 - t) : q > shelf ? inner + (side - inner) * (q - shelf) / (t - shelf) : q > low ? foot + (inner - foot) * (q - low) / (shelf - low) : foot * q / low
 }
+/** Height of the upper corner in her plating: where the side turns under. */
+export const corner = (x: number) => { const f = x > 0 ? 1 - (x / BOW) ** 1.5 : 1 - 0.08 * (x / STERN) ** 2, a = clamp((-3.4 - x) / 2.6), aft = a * a * (3 - 2 * a), g = Math.min(f * 1.25, 1), low = belly(x); return low + (0.3 - 0.06 * f + 0.1 * aft + 0.12 * g * (1 - aft)) * (sheer(x) - low) }
 export const width = (x: number, y: number) => {
   const low = belly(x), q = clamp((y - low) / Math.max(sheer(x) - low, 1e-4)), f = x > 0 ? 1 - (x / BOW) ** 1.5 : 1 - 0.08 * (x / STERN) ** 2, a = clamp((-3.4 - x) / 2.6), aft = a * a * (3 - 2 * a), r = Math.min(0.045 - 0.032 * Math.min(f * 1.25, 1) - 0.005 * aft, q, 1 - q)
   return breadth(x) * (plates(q - r, f, aft) + 2 * plates(q, f, aft) + plates(q + r, f, aft)) / 4
 }
+/** Height of the bulwark above the deck; ends of the long cabin. */ export const BULWARK = SIZE.bulwark, FRONT = 3.62, BACK = -5.28
+/** Half width of the deck, where it meets the sides. */
+export const edge = (x: number) => Math.min(width(x, sheer(x) - BULWARK), breadth(x))
+/** Height of the deck, with its slight rise to the middle. */
+export const deckAt = (x: number, z = 0) => { const b = Math.max(edge(x), 1e-4); return sheer(x) - BULWARK + 0.05 * (1 - Math.min((z / b) ** 2, 1)) }
+/** Half width of the long cabin. Aft it follows the hull, so the side decks keep their width. */
+/** Port side, level with the middle of the cockpit and just above the waterline: the exhaust and, close behind it, the sewage outlet (user; sizes by eye). */ export const EXHAUST: [number, number, number] = [-2.05, 0.16, -width(-2.05, 0.16)], WASTE: [number, number, number] = [-2.34, 0.14, -width(-2.34, 0.14)]
+/** Half the width of the wheelhouse at its foot and under its roof. */ export const HOUSE = [SIZE.houseFoot, SIZE.houseTop]
+const SIDE = edge(0) - 1.28; export const cabinHalf = (x: number) => Math.min(0.45 + 0.83 * (1 - (1 - Math.min((FRONT - x) / 3.4, 1)) ** 1.5), edge(x) - SIDE)
+/** The holes that let water off the deck, each side: from x to x, and whether it is an oval. Height of a slot. */
+export const DRAIN = 0.034, DRAINS: [number, number, boolean?][] = [...Array.from({ length: 8 }, (_, i) => [2.07 - i * 0.88, 2.47 - i * 0.88] as [number, number]), [-4.55, -4.39, true], [-5.53, -5.37, true]]
 /** Masts, and the corners of her four sails in her side view, x forward and y above the water: main, mizzen, staysail, and the genoa, whose back corner reaches past the mast and is held outside the shrouds. Swing in radians from the middle line. */
-export const MAIN = 1.47, MIZZEN = -4.45
+export const MAIN = SIZE.mainMast, MIZZEN = SIZE.mizzenMast
 export const RIG: Sail[] = [
   { foot: [MAIN - 0.13, 2.83], head: [MAIN - 0.08, 14.75], clew: [-3.55, 2.93], least: 0.12, most: 1.2, share: 1 },
   { foot: [MIZZEN - 0.1, 2.83], head: [MIZZEN - 0.06, 8.55], clew: [-6.62, 3.28], least: 0.1, most: 1.2, share: 0.75 },
