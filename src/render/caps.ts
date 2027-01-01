@@ -10,7 +10,7 @@ export class Caps {
   /** On or off, and how sharply the surface is squeezed where it breaks. */ on: N = uniform(1); limit: N = uniform(9)
   private tex: N; private base: N = uniform(new THREE.Vector2()); private old: N = uniform(new THREE.Vector2(1e7, 1e7)); private lead: N = uniform(new THREE.Vector2()); private life: N = uniform(5); private stepNode: N; private owed = 0; private r: THREE.WebGPURenderer; private f: Field; private was = { i: 1e7, j: 1e7 }
   /** How much sooner a crest breaks where the waves are a little lower than at the middle of things: the wind, not their height, says how much of the sea is white. Without this, waves an eighth lower inshore had next to no white on them. Behind land and in a wake they really are smooth, and stay so. */
-  static ease = (cm: N): N => cm.clamp(0.62, 1.4)
+  static ease = (cm: N): N => cm.clamp(0.4, 1.4)
   constructor(r: THREE.WebGPURenderer, f: Field) {
     this.r = r; this.f = f; const cells = M * M, id: N = instanceIndex, ci = id.mod(uint(M)).toInt() as N, cj = id.div(uint(M)).toInt() as N, S: N = storage(new THREE.StorageBufferAttribute(new Float32Array(cells * 2), 2), 'vec2')
     const t: N = this.tex = new THREE.StorageTexture(M, M); t.format = THREE.RGBAFormat; t.type = THREE.HalfFloatType; t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.NoColorSpace
@@ -19,7 +19,7 @@ export class Caps {
       const cm = f.calm(p).toVar() as N; let s: N = float(0); for (let c = 0; c < 2; c++) { const v = f.two((uv: N) => f.w.slope(c, uv).level(f.lod(DX, c)), p, c) as N; s = s.sub(v.z.add(v.w)) }
       const squeeze = s.mul(cm).toVar() as N
       // No two crests alike: patches some tens of metres across break sooner or later than the rest, tear along their length, and leave foam that lasts longer or shorter, thick or thin (invented; the share over a wide area stays near the measured one).
-      const at = this.base.add(w).mul(DX).toVar() as N, rag = (m: number, o: number): N => (texture(f.gusts, at.div(m).add(o)) as N).level(0).r.clamp(-1, 1), big = rag(311, 0.2).toVar() as N, mid = rag(67, 0.6).toVar() as N, limit = this.limit.mul(Caps.ease(cm)).mul(big.mul(0.22).add(mid.mul(0.2)).add(1.0)).toVar() as N, kind = big.mul(-0.45).add(mid.mul(0.75)).add(0.5).clamp(0, 1).toVar() as N
+      const at = this.base.add(w).mul(DX).toVar() as N, rag = (m: number, o: number): N => (texture(f.gusts, at.div(m).add(o)) as N).level(0).r.clamp(-1, 1), big = rag(311, 0.2).toVar() as N, mid = rag(67, 0.6).toVar() as N, limit = this.limit.mul(Caps.ease(cm)).mul(big.mul(0.08).add(mid.mul(0.13)).add(1.0)).toVar() as N, kind = big.mul(-0.45).add(mid.mul(0.75)).add(0.5).clamp(0, 1).toVar() as N
       const now = smoothstep(limit, limit.mul(1.22).add(0.02), squeeze).toVar() as N, a = S.element(id).mul(known).toVar() as N
       const fresh = max(a.x.mul(Math.exp(-HF / 0.8)), now).toVar() as N, left = max(a.y.sub(HF * 0.012), 0).mul(exp(float(-HF).div(this.life.mul(kind.mul(1.5).add(0.35))))).add(fresh.mul(HF * 2)).min(1).toVar() as N
       S.element(id).assign(vec2(fresh, left)); (storageTexture as N)(t, uvec2(ci, cj), vec4(fresh, left, kind, 1)).toWriteOnly().toStack()
