@@ -60,12 +60,15 @@ export class Close {
       const SE = A.element(at(1, -1)), SW = A.element(at(-1, 1)), V1 = a.z.add(E.z).add(No.z).add(SE.z).mul(0.25), U2 = a.y.add(S.y).add(Wt.y).add(SW.y).mul(0.25)
       const depE = max(y, yE).sub(max(b.x, bE)), depS = max(y, yS).sub(max(b.x, bS))
       let u: N = run(a.y, depE, yE.sub(y).add(hE), a.y, V1, select(a.y.greaterThan(0), a.y.sub(Wt.y), E.y.sub(a.y)), select(V1.greaterThan(0), a.y.sub(No.y), S.y.sub(a.y))), v: N = run(a.z, depS, yS.sub(y).add(hS), U2, a.z, select(U2.greaterThan(0), a.z.sub(Wt.z), E.z.sub(a.z)), select(a.z.greaterThan(0), a.z.sub(No.z), S.z.sub(a.z)))
+      // A falling front is churned: the turbulence rubs out differences in speed there. Without it the front stood as sharp as one cell and showed the grid as saw teeth. How strong is estimated.
+      const churn = smoothstep(0.35, 1.4, max(a.y.sub(Wt.y).add(a.z.sub(No.z)).div(-DX), 0)).mul(0.16).mul(step(0.05, a.x)).toVar() as N; u = u.add(E.y.add(Wt.y).add(S.y).add(No.y).sub(a.y.mul(4)).mul(churn).mul(step(0.015, depE))); v = v.add(E.z.add(Wt.z).add(S.z).add(No.z).sub(a.z.mul(4)).mul(churn).mul(step(0.015, depS)))
       u = u.toVar(); v = v.toVar()
       If(k.greaterThan(0.001), () => { const d = max(U.tide.sub(b.x), 0.3), want = this.way.mul(this.incoming(place(w))).mul(sqrt(float(G).div(d))).add(this.stream) as N; u.assign(mix(u, want.x, k.mul(0.35))); v.assign(mix(v, want.y, k.mul(0.35))) })
       // Froth is carried along, fades in seconds, and is made where the front of a wave falls over: water rushing together under a steep face.
       const back = vec2(ci, cj).sub(vec2(a.y.add(Wt.y), a.z.add(No.z)).mul(0.5 * H / DX)) as N, k0 = floor(back) as N, q = fract(back) as N, get = (i: number, j: number): N => A.element(wrap(k0.y.toInt().add(j)).mul(M).add(wrap(k0.x.toInt().add(i)))).w
       const old: N = mix(mix(get(0, 0), get(1, 0), q.x), mix(get(0, 1), get(1, 1), q.x), q.y), pinch = max(a.y.sub(Wt.y).add(a.z.sub(No.z)).div(-DX), 0) as N, steep = vec2(yE.sub(Wt.x.add(bed.element(at(-1, 0)).x)), yS.sub(No.x.add(bed.element(at(0, -1)).x))).length().div(2 * DX)
-      const made = smoothstep(1.1, 3.2, pinch).mul(smoothstep(0.1, 0.3, steep)).mul(smoothstep(0.02, 0.07, a.x))
+      const rough = smoothstep(0.35, 0.9, f.w.height) as N, made = smoothstep((mix as any)(1.1, 0.55, rough), (mix as any)(3.2, 1.7, rough), pinch).mul(smoothstep((mix as any)(0.1, 0.06, rough), (mix as any)(0.3, 0.2, rough), steep))       // a hard wind pushes them over sooner: judged by eye against Redcliffe in 20 to 25 knots
+       .mul(smoothstep(0.02, 0.07, a.x))
       const froth = (old as N).mul(select(old.greaterThan(0.35), float(1 - H * 0.42), float(1 - H * 0.16))).add(made.mul(H * 9)).min(1).mul(step(0.004, a.x))
       B.element(id).assign(vec4(a.x, u, v, froth))
     })().compute(cells)
@@ -83,9 +86,11 @@ export class Close {
       If(a.x.lessThanEqual(0.006).and(b.z.lessThan(U.tide.add(0.8))), () => { for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (i * i + j * j && i * i + j * j < 5 && i * i + j * j !== 2 || Math.abs(i * j) === 1) { const o = at(i, j), q = A.element(o).toVar(), k = step(0.006, q.x).mul(1 / (i * i + j * j) ** 1.5); side.addAssign(q.x.add(bed.element(o).x).mul(k)); wet.addAssign(k) } })
       const over = side.div(wet.max(1e-4)), y = mix(own, select(b.x.greaterThan(b.z.add(0.02)), over, min(over, b.z.add(0.02))), smoothstep(0, 0.15, wet)).toVar(), n = (i: number, j: number): N => { const o = at(i, j), q = A.element(o); return select(q.x.greaterThan(0.006), q.x.add(bed.element(o).x), y) }
       const e = min(min(w.x, w.y), min(float(M).sub(w.x), float(M).sub(w.y))) as N, mine = max(float(1).sub(smoothstep(1.5, 2.7, U.tide.sub(b.w))), b.y).mul(smoothstep(M * 0.08, M * 0.2, e))
+      // Drawn a little rounder than it is worked out, where it is steep: a front one cell wide cannot be drawn without steps.
+      const ring = n(1, 0).add(n(-1, 0)).add(n(0, 1)).add(n(0, -1)).mul(2).add(n(1, 1)).add(n(-1, 1)).add(n(1, -1)).add(n(-1, -1)).add(y.mul(4)).div(16) as N, bent = smoothstep(0.02, 0.07, ring.sub(y).abs()).mul(step(0.05, a.x)) as N, drawn = mix(y, ring, bent) as N
       const slope = vec2(n(1, 0).sub(n(-1, 0)), n(0, 1).sub(n(0, -1))).div(2 * DX).clamp(-1.2, 1.2)
       const put = (value: N, layer: number) => { const s: N = (storageTexture as N)(this.tex, uvec2(ci, cj), value); s.depthNode = uint(layer); s.toWriteOnly().toStack() }
-      put(vec4(y.add(weight(place(w))).sub(U.tide), a.w, mine, max(y.sub(b.z), 0)), 0); put(vec4(select(a.x.greaterThan(0.006), slope, vec2(0)), a.y, a.z), 1)
+      put(vec4(drawn.add(weight(place(w))).sub(U.tide), a.w, mine, max(drawn.sub(b.z), 0)), 0); put(vec4(select(a.x.greaterThan(0.006), slope, vec2(0)), a.y, a.z), 1)
     })().compute(cells)
     this.flow = [push, keep]; this.last = show
   }

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Spectrum, SEAS, BANDS, SMALL_BANDS, seedWaves, omega, wavenumber, coxMunk, fineSlopes, lostSlopes, strongest, mixAt, type Sea } from '../src/sim/spectrum.ts'
+import { crossing } from '../src/sim/weather.ts'
+import { messy, Spectrum, SEAS, BANDS, SMALL_BANDS, seedWaves, omega, wavenumber, coxMunk, fineSlopes, lostSlopes, strongest, mixAt, type Sea } from '../src/sim/spectrum.ts'
 import { wavePatch } from '../src/sim/fft.ts'
 import { fresnel, roughTable, RF_W, RF_H } from '../src/sim/surface.ts'
 const still = { height: 0, period: 9, from: 0 }, make = (wind: number, fetch = 15000): Sea => ({ name: '', wind, from: 50, fetch, depth: 12, swell: still })
@@ -59,4 +60,12 @@ test('the sea does not repeat: neighbouring copies of a wave patch are unlike ea
   const L = BANDS[0].L; let worst = 0
   for (let i = -4; i <= 4; i++) for (let j = 0; j <= 4; j++) { if (!i && !j) continue; let s = 0; const n = 6000; for (let q = 0; q < n; q++) { const x = (q * 0.7548776662 % 1) * 51200, z = (q * 0.5698402909 % 1) * 51200; s += Math.cos(mixAt(x, z, L) - mixAt(x + i * L, z + j * L, L)) } worst = Math.max(worst, Math.abs(s / n)) }
   console.log(`likeness of repeats: ${(worst * 100).toFixed(0)}% at most, was 100%`); assert.ok(worst < 0.2)
+})
+test('a hard wind makes a mess: short waves twice as steep, the same height; a light air changes nothing', () => {
+  const at = (wind: number, chop?: { height: number; period: number }): Sea => ({ ...make(wind), chop }), s = new Spectrum(at(12.9, { height: 1.15, period: 4.28 })), m = s.moments(1.1, 6.9), slope = m.slopeX + m.slopeZ
+  assert.ok(slope > 0.025 && slope < 0.04, `${slope}`); assert.ok(Math.abs(4 * Math.sqrt(s.moments().height) - 1.15) < 0.06); assert.equal(messy(3, 3), 1); assert.ok(messy(3, 12) > 2)
+})
+test('the sea of an earlier wind runs on across the new one and dies away', () => {
+  const turned = (h: number) => h < 12 ? { wind: 9, from: 40 } : { wind: 11, from: 180 }, a = crossing(turned, 13, 180)!, b = crossing(turned, 17, 180)!; assert.ok(a.from === 40 && a.left > 0.4 && b.left < a.left); assert.equal(crossing(() => ({ wind: 9, from: 180 }), 13, 180), null)
+  const sea: Sea = { ...make(11), from: 180, chop: { height: 0.8, period: 3.7 } }, h = (s: Sea) => 4 * Math.sqrt(new Spectrum(s).moments().height); assert.ok(Math.abs(h({ ...sea, cross: { height: 0.5, period: 3.5, from: 40 } }) - Math.hypot(0.8, 0.5)) < 0.06)
 })

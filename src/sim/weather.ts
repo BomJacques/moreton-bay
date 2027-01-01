@@ -95,6 +95,10 @@ export function felt(at: (hour: number) => { wind: number; from: number }, hour:
   let u = 0, v = 0, e = 0, all = 0; for (let i = 0; i < 16; i++) { const back = (i + 0.5) * 0.12, k = Math.exp(-back / WAVE_LAG), w = at(Math.max(hour - back, 0)), [x, z] = heading(w.from); u += x * w.wind * k; v += z * w.wind * k; e += w.wind ** 2 * k; all += k }
   return { wind: Math.sqrt(e / all), from: (Math.atan2(u, -v) * 180 / Math.PI + 180 + 360) % 360 }
 }
+/** The strongest wind of the last hours that blew from well to one side of the one now, and how much of its sea is left. On 1 January 2027 the Woorim buoy still showed a 0.5 m sea from the north-east as a southerly arrived; how fast such a sea dies is estimated. */
+export function crossing(at: (hour: number) => { wind: number; from: number }, hour: number, from: number): { wind: number; from: number; left: number } | null {
+  let best = null, most = 0; for (let back = 1; back <= 8 && hour - back >= 0; back++) { const w = at(hour - back), off = Math.abs(((w.from - from) % 360 + 540) % 360 - 180), left = 0.7 * Math.exp(-(back - 1) / 5) * Math.min(Math.max((off - 30) / 40, 0), 1); if (w.wind * left > most) { most = w.wind * left; best = { ...w, left } } } return best
+}
 /** How far the clouds have been carried since midnight, metres. They ride a somewhat stronger wind than the one at the water: estimated at 1.25 times, at least 2.5 m/s. */
 export function carried(at: (hour: number) => { wind: number; from: number }, hour: number): [number, number] {
   let x = 0, z = 0; const n = Math.max(Math.ceil(hour * 6), 1); for (let i = 0; i < n; i++) { const w = at((i + 0.5) / n * hour), [u, v] = heading(w.from), q = Math.max(w.wind * 1.25, 2.5) * 3600 * hour / n; x += u * q; z += v * q } return [x, z]

@@ -5,6 +5,7 @@ import { HALF } from '../sim/terrain.ts'
 import { roughTable, RF_W, RF_H, RF_MAX, IOR } from '../sim/surface.ts'
 import { U, byHand, groundAt, skyNow, sunHere, downHere, rainHere, haze, fade, sandBelow, deep, waterAt, sunInWater, phase, drop, shared, ifWet, type Mix } from './shared.ts'
 import type { Field } from './field.ts'
+import { CHOP } from './field.ts'
 type N = any
 
 const COLS = 384, HALF_FAN = 1.05
@@ -29,10 +30,10 @@ export class Water {
     const p: N = varying(flat), cosV = (v: N, n: N) => max(dot(v.negate(), n), 0.004)
     // The level of detail the graphics card reads, worked out here so that whatever it averages away becomes roughness.
     const dx = dFdx(p) as N, dy = dFdy(p) as N, A = max(dot(dx, dx), dot(dy, dy)), B = min(dot(dx, dx), dot(dy, dy)), foot = max(sqrt(A).div(16), sqrt(B)).max(1e-5).toVar() as N
-    const lods = vec4(...texel.map(t => log2(foot.div(t)).max(0)) as [N, N, N, N]), cm0 = calm(p).toVar() as N, pool: N = f.close ? f.close.read(p, foot).toVar() : vec4(0), cm = cm0.mul(pool.z.oneMinus())
+    const lods = vec4(...texel.map(t => log2(foot.div(t)).max(0)) as [N, N, N, N]), cm0 = calm(p).toVar() as N, pool: N = f.close ? f.close.read(p, foot).toVar() : vec4(0), cm = cm0.mul(pool.z.oneMinus()), cm1 = cm0.mul(pool.z.mul(1 - CHOP).oneMinus())
     // The boat's waves, foam, boils and slicks. Churned water has no ripples of its own left, except where it is churning now and where two currents meet.
     const bow = (f.wake ? f.wake.curl(p).toVar() : vec4(0)) as N, wk: N = f.wake ? f.wake.wavesAt(p, bow).toVar() : vec4(0), ws: N = f.wake ? f.wake.washAt(p).toVar() : vec4(0), sw: N = f.wake ? f.wake.swirlAt(p).toVar() : vec4(0)
-    const rp0 = ripple(p, foot) as N, rp = (f.wake ? rp0.mul(smoothstep(0.02, 0.13, ws.y).mul(-0.85).add(1)).add(smoothstep(0.1, 0.5, ws.y).mul(0.8)).add(ws.w.sub(0.08).clamp(0, 0.5).mul(0.8)) : rp0).mul(this.ripples), gain = [cm, cm, rp, rp]
+    const rp0 = ripple(p, foot) as N, rp = (f.wake ? rp0.mul(smoothstep(0.02, 0.13, ws.y).mul(-0.85).add(1)).add(smoothstep(0.1, 0.5, ws.y).mul(0.8)).add(ws.w.sub(0.08).clamp(0, 0.5).mul(0.8)) : rp0).mul(this.ripples), gain = [cm, cm1, rp, rp]
     let s: N = vec4(0), cross: N = float(0), squeeze: N = float(0)
     const ways = [0, 1].map(c => f.shares(p, c).toVar() as N); w.bands.forEach((_, c) => { s = s.add(f.two((v: N) => w.slope(c, v), p, c, ways[c]).mul(gain[c])); if (c === 1) squeeze = s.z.add(s.w).negate(); if (c < 2) cross = cross.add(f.two((v: N) => w.move(c, v).w, p, c, ways[c]).mul(gain[c])) })
     if (f.close) s = s.add(vec4(f.close.slope(p, foot).xy.mul(pool.z), 0, 0))
@@ -42,7 +43,7 @@ export class Water {
     const wetness = rainHere.mul(U.wet).toVar() as N; s = s.add(vec4(this.rings(p.add(f.square), foot, wetness), 0, 0))
     // aired, below: clouds of fine bubbles under churned water make it milky; the light goes about 2.4 m through the water on its way down and back, which gives it the water's own tint. How bright is estimated.
     const jx = s.z.add(1), jz = s.w.add(1), det = max(jx.mul(jz).sub(cross.mul(cross)), 0.25), slope: N = vec2(jz.mul(s.x).sub(cross.mul(s.y)), jx.mul(s.y).sub(cross.mul(s.x))).div(det).clamp(-1.6, 1.6)
-    const vary: N = w.lost(lods, vec4(cm, cm, rp, rp)).mul(this.rough).add((w.fine as N).mul(rp.mul(rp)).mul(this.rough)).add(wetness.div(40).min(1).mul(0.009)).add(1.2e-5)
+    const vary: N = w.lost(lods, vec4(cm, cm1, rp, rp)).mul(this.rough).add((w.fine as N).mul(rp.mul(rp)).mul(this.rough)).add(wetness.div(40).min(1).mul(0.009)).add(1.2e-5)
 
     const d = mix(max(U.tide.sub(bed(p)), 0), pool.w, pool.z).toVar() as N       // depth of water
     const v: N = normalize(positionWorld.sub(cameraPosition)), n: N = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar(), cv = cosV(v, n).toVar() as N, sigma = sqrt(vary.x.add(vary.y).mul(0.5))
@@ -65,7 +66,9 @@ export class Water {
     const wetAt = (c: N): N => c.a.oneMinus().mul(100).clamp(0, 1) as N, straight = viewportSharedTexture(screenUV) as N, gap = positionWorld.y.sub(U.tide).max(0).div(v.y.negate().max(0.002)) as N, close = max(wetAt(straight), smoothstep(4, 1.5, gap)).mul(smoothstep(0, -0.002, v.y)) as N, nearby = straight.rgb.mul(mix(exp(wt.kd.mul(gap.min(4)).negate()).mul(0.6), vec3(1), wetAt(straight))) as N
     const behind = mix(mix(mix(guess, nearby, close), seenBed.rgb, wetAt(seenBed).mul(smoothstep(0, -0.002, v.y))), body0, outside), through = max(behind.add(body.sub(body0)), 0).mul(lit.mul(0.4).add(0.6))
     // Froth: bubbles that throw back most of the light, in torn patches. The amount comes from the simulated water, the lace is a pattern.
-    const capped = (f.caps ? f.caps.read(p).toVar() : vec3(0)) as N, caps: N = f.caps ? this.whitecaps(f, p, capped, cm0, foot, squeeze, w.lost(lods, vec4(cm, cm, 0, 0)), pool.z) : float(0), all = max(max(max(max(pool.y.mul(pool.z), ws.x), caps), bow.w), max(tr.w, li.z)).toVar() as N
+    const capped = (f.caps ? f.caps.read(p).toVar() : vec3(0)) as N, caps: N = f.caps ? this.whitecaps(f, p, capped, cm0, foot, squeeze, w.lost(lods, vec4(cm, cm1, 0, 0)), pool.z) : float(0)
+    // White water where a sea runs into water too shallow for it: waves trip at a depth a little over their height. Crests are whitest; some froth stays between them. Worked out from depth and wave height alone; how white is estimated.
+    const tall = f.sea(p).r.mul(f.waves as N).toVar() as N, surf: N = f.caps ? smoothstep(1.7, 0.7, d.div(tall.max(0.05))).mul(smoothstep(0.02, 0.1, d)).mul(smoothstep(0.3, 0.75, tall)).mul(smoothstep(-0.1, 0.4, positionWorld.y.sub(U.tide).add(drop(p)).div(tall.max(0.05))).mul(0.5).add(smoothstep(1.1, 0.3, d.div(tall.max(0.05))).mul(0.24).add(0.13))).mul(f.caps.on) : float(0), all = max(surf, max(max(max(max(pool.y.mul(pool.z), ws.x), caps), bow.w), max(tr.w, li.z))).toVar() as N
     // Colour and cover, worked out only where there is any.
     const froth: N = (Fn(() => {
       const out = vec4(0).toVar() as N

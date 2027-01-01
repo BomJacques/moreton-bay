@@ -8,6 +8,8 @@ export interface Sea {
   swell: { height: number; period: number; from: number }
   /** Shares of the wind waves coming from each direction (degrees). In a bay they come along every stretch of open water, not just down the wind. */
   lobes?: { from: number; share: number }[]
+  /** What is left of the sea an earlier wind raised from another side, running through the new one. */
+  cross?: { height: number; period: number; from: number }
   chop?: { height: number; period: number }                                // when the wave maps say how big the wind waves are here
 }
 /** Presets. Winds, fetches and swell are estimated; the buoy tests check the waves they make. */
@@ -16,6 +18,8 @@ export const SEAS: Sea[] = [
   { name: 'Afternoon sea breeze', wind: 6.5, from: 50, fetch: 15000, depth: 12, swell: { height: 0.1, period: 9, from: 10 } },
   { name: 'Strong south-easterly', wind: 12, from: 135, fetch: 17000, depth: 12, swell: { height: 0.15, period: 9, from: 10 } },
 ]
+/** Short steep waves that ride on the big ones and make a mess of a young sea. JONSWAP's tail falls off as the fifth power of frequency; seas still being driven by the wind were measured to fall as the fourth (Toba 1973, Donelan 1985), which gives the waves of 1 to 6 m about twice the slope. This is how many times more energy they get, rising from none in a light breeze. */
+export const messy = (ratio: number, wind: number) => Math.min(Math.max(ratio / 1.15, 1), 4.2) ** Math.min(Math.max((wind - 3.5) / 5, 0), 1)
 export const omega = (k: number, depth: number) => Math.sqrt((G * k + SURFACE * k * k * k) * Math.tanh(Math.min(k * depth, 20)))
 export function wavenumber(w: number, depth: number): number { let k = w * w / G; for (let i = 0; i < 40; i++) { const t = Math.tanh(Math.min(k * depth, 20)), f = G * k * t - w * w, d = G * t + G * k * depth * (1 - t * t); k = Math.max(k - f / d, 1e-6) } return k }
 /** Measured sea slope from sun glitter (Cox and Munk 1954): upwind and crosswind mean square slope. */
@@ -57,7 +61,7 @@ export class Spectrum {
     if (w <= 0) return 0
     const p = this.peak, s = w <= p ? 0.07 : 0.09, r = Math.exp(-((w - p) ** 2) / (2 * s * s * p * p)), kd = wavenumber(w, this.sea.depth) * this.sea.depth, t = Math.tanh(kd)
     const phi = t * t / (1 + 2 * kd / Math.sinh(Math.min(2 * kd, 50)))                              // Kitaigorodskii depth limit
-    return this.alpha * G * G / w ** 5 * Math.exp(-1.25 * (p / w) ** 4) * 3.3 ** r * phi
+    return this.alpha * G * G / w ** 5 * Math.exp(-1.25 * (p / w) ** 4) * 3.3 ** r * phi * (this.sea.chop ? messy(w / p, this.sea.wind) : 1)
   }
   /** Energy per unit area of wavenumber space, m4. Directions are where waves go: x east, z south. */
   density(kx: number, kz: number): number {
@@ -70,6 +74,11 @@ export class Spectrum {
     if (s.height > 0 && Math.abs(w - ws) < ws * 0.35) {
       const [sx, sz] = to(s.from), ts = Math.acos(Math.min(Math.max((kx * sx + kz * sz) / k, -1), 1)), sw = ws * 0.07, sa = 0.17
       e += (s.height / 4) ** 2 * Math.exp(-((w - ws) ** 2) / (2 * sw * sw)) / (sw * Math.sqrt(PI2)) * Math.exp(-(ts * ts) / (2 * sa * sa)) / (sa * Math.sqrt(PI2)) * dw / k
+    }
+    const c = sea.cross, wc = c ? PI2 / c.period : 0
+    if (c && c.height > 0.01 && Math.abs(w - wc) < wc * 0.6) {
+      const [cx, cz] = to(c.from), tc = Math.acos(Math.min(Math.max((kx * cx + kz * cz) / k, -1), 1)), cw = wc * 0.15, ca = 0.42
+      e += (c.height / 4) ** 2 * Math.exp(-((w - wc) ** 2) / (2 * cw * cw)) / (cw * Math.sqrt(PI2)) * Math.exp(-(tc * tc) / (2 * ca * ca)) / (ca * Math.sqrt(PI2)) * dw / k
     }
     return e
   }

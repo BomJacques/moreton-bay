@@ -99,6 +99,19 @@ export class Spray {
     const hard = t.slam + Math.max(t.u - 2.2, 0) * 0.22, back = Math.min(Math.max(t.u - 2.5, 0) / 2, 1) * 0.85; if (t.aground || hard < 0.45) return; const R = Math.random, c = Math.cos(t.heading), s = Math.sin(t.heading); this.small = true
     for (let n = Math.min((hard - 0.4) ** 1.5 * 42, 90) * dt; n > R(); n--) { const side = R() < 0.5 ? -1 : 1, [x, y, z] = t.world(0.7 - 0.8 * R() - back, 0.1, side * 0.56), out = side * (0.7 + 1.1 * R()) * Math.min(hard, 1.8), a = t.u * (0.55 + 0.3 * R()); this.throw(x, y, z, a * c - out * s, (0.4 + 0.9 * R()) * Math.min(hard, 1.8), a * s + out * c, R() < 0.2 ? 9 + 8 * R() : 1.4 + 2.5 * R(), time) } this.small = false
   }
+  private walls: { x: number; z: number; ox: number; oz: number; next: number }[] = []; private looked = -9; private seen = { x: 1e9, z: 0 }
+  /** Waves bursting against rock walls near the eye: about once a wave at each place, harder some times than others. height: of the sea there, m; ground: height of the land and sea bed, m. Where the walls are and how big the sea is come from the maps; when each wave lands and how high it bursts are estimated. */
+  shore(x: number, z: number, height: number, period: number, tide: number, ground: (x: number, z: number) => number, time: number) {
+    const R = Math.random; if (height < 0.3) return
+    if (Math.abs(time - this.looked) > 2 && Math.hypot(x - this.seen.x, z - this.seen.z) > 12) {
+      this.looked = time; this.seen = { x, z }; const old = this.walls; this.walls = []
+      for (let i = -12; i <= 12; i++) for (let j = -12; j <= 12; j++) { const a = x + i * 5 + (R() - 0.5) * 5, b = z + j * 5 + (R() - 0.5) * 5, g = ground(a, b); if (g > tide + 0.1 || g < tide - 3) continue
+        for (let k = 0; k < 8; k++) { const c = Math.cos(k * 0.7854), s = Math.sin(k * 0.7854); if (ground(a + c * 4, b + s * 4) < tide + 0.9) continue; let d = 0; while (d < 4 && ground(a + c * d, b + s * d) < tide - 0.15) d += 0.4; this.walls.push({ x: a + c * (d - 1.9), z: b + s * (d - 1.9), ox: -c, oz: -s, next: time + R() * period }); break } }
+      if (!this.walls.length) this.walls = old.filter(w => Math.hypot(w.x - x, w.z - z) < 70)
+    }
+    this.small = true; for (const w of this.walls) { if (time < w.next && w.next < time + 30) continue; w.next = time + period * (0.7 + 0.8 * R()); const hard = height * (0.35 + 1.1 * R() ** 2); if (hard < 0.25) continue
+      const n = Math.min(Math.round(hard * 380), 420), up = Math.sqrt(2 * G * hard * 2); for (let i = 0; i < n; i++) { const t = (R() - 0.5) * (3 + 5 * hard), v = up * (0.3 + 0.75 * R()), o = (R() - 0.35) * 1.5; this.throw(w.x - w.oz * t, tide + 0.15 + 0.35 * hard * R(), w.z + w.ox * t, w.ox * o - w.oz * (R() - 0.5) * 1.6, v, w.oz * o + w.ox * (R() - 0.5) * 1.6, R() < 0.15 ? 8 + 9 * R() : R() < 0.6 ? 4.2 + 1.5 * R() : 1.3 + 2 * R(), time) } } this.small = false
+  }
   private gulp = 0
   /** pixel: width of one pixel, a metre away. */
   update(x: number, z: number, f: Field, wind: number, from: number, time: number, on: boolean, pixel: number) {

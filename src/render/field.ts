@@ -14,6 +14,8 @@ import type { Close } from './close.ts'
 import type { Wake } from './wake.ts'
 import type { Trains } from './traffic.ts'
 type N = any
+/** Share of the 1 to 6 m waves laid back on top of the simulated water by the shore: its grid wears them away as they come in. Judged by eye. */
+export const CHOP = 0.55
 export class Field {
   waves: N = uniform(1); ripples: N = uniform(1)
   /** The eye in world metres. Its own number, because the light maps are drawn by another camera. */
@@ -50,6 +52,8 @@ export class Field {
     const gx = Math.min(Math.max((x / SIZE + 0.5) * WN - 0.5, 0), WN - 1.001), gz = Math.min(Math.max((z / SIZE + 0.5) * WN - 0.5, 0), WN - 1.001), i = Math.floor(gx), j = Math.floor(gz), u = gx - i, v = gz - j, m = this.mapped, at = (a: number, b: number) => m[((j + b) * WN + i + a) * 4]
     const H = Math.max((at(0, 0) * (1 - u) + at(1, 0) * u) * (1 - v) + (at(0, 1) * (1 - u) + at(1, 1) * u) * v, 0.002); return (1 - Math.exp(-1.6 * Math.max(depth, 0) / H)) * Math.min(H / Math.max(this.w.height.value, 0.004), this.w.room.value) * (this.waves.value as number)
   }
+  /** Height and period of the sea at a world place, without the graphics card: the nearest cell of the wave map. */
+  seaAt(x: number, z: number): [number, number] { const c = (v: number) => Math.min(Math.max(Math.floor((v / SIZE + 0.5) * WN), 0), WN - 1), o = (c(z) * WN + c(x)) * 4; return [this.mapped[o] * (this.waves.value as number), this.mapped[o + 1]] }
   /** Wind on the water here, with its gusts and the shelter of the land, m/s. */
   windAt = (p: N, size: N = float(0)): N => {
     const q = this.here(p), T = this.tile, lod = (k: number): N => log2(float(size).mul(GN * k).div(T).max(1)), a = (texture(this.gusts, q.sub(this.ga).div(T)) as N).level(lod(1)).r, b = (texture(this.gusts, vec2(q.y, q.x.negate()).sub(this.gb).mul(3.7).div(T)) as N).level(lod(3.7)).r
@@ -86,12 +90,12 @@ export class Field {
   depth = (p: N, size: N): N => { const d = max(U.tide.sub(this.bed(p)), 0); if (!this.close) return d; const s = this.close.read(p, size); return mix(d, s.w, s.z) }
   /** Where the water starting at p has moved to, for detail of about this size in metres. */
   move = (p: N, size: N, bands = 3, cm: N = this.calm(p)): N => {
-    const read = (c: number): N => this.two((v: N) => this.w.move(c, v).level(this.lod(size, c)).xyz, p, c), big = read(0).add(read(1)).mul(cm).toVar() as N; let small: N = vec3(0)
+    const read = (c: number): N => this.two((v: N) => this.w.move(c, v).level(this.lod(size, c)).xyz, p, c), mid = read(1).mul(cm).toVar() as N, big = read(0).mul(cm).add(mid).toVar() as N; let small: N = vec3(0)
     if (bands > 2) { const rp = this.ripple(p).mul(this.ripples).toVar(); for (let c = 2; c < bands; c++) small = small.add(read(c).mul(rp)) }
     const passing = this.trains ? vec3(0, this.trains.at(p, size).x, 0) : vec3(0); if (!this.close) return big.add(small).add(passing)
     // Simulated water takes the place of the long waves only; the ripples stay on top of it.
-    const s = this.close.read(p, size).toVar() as N, k = bands > 2 ? this.close.read(p, 0.3).z.oneMinus().toVar() as N : null; if (!k) { const m = big.add(small).add(passing); return vec3(m.x.mul(s.z.oneMinus()), mix(m.y, s.x, s.z), m.z.mul(s.z.oneMinus())) }
-    return big.mul(s.z.oneMinus()).add(small).add(passing.mul(k)).add(vec3(0, s.x.mul(s.z).add(this.wake ? this.wake.wavesAt(p).x.mul(k) : 0), 0))
+    const s = this.close.read(p, size).toVar() as N, k = bands > 2 ? this.close.read(p, 0.3).z.oneMinus().toVar() as N : null; if (!k) { const m = big.add(small).add(passing); return vec3(m.x.mul(s.z.oneMinus()), mix(m.y, s.x, s.z), m.z.mul(s.z.oneMinus())).add(mid.mul(s.z).mul(CHOP)) }
+    return big.mul(s.z.oneMinus()).add(mid.mul(s.z).mul(CHOP)).add(small).add(passing.mul(k)).add(vec3(0, s.x.mul(s.z).add(this.wake ? this.wake.wavesAt(p).x.mul(k) : 0), 0))
   }
   slope = (p: N, size: N, bands = 3, cm: N = this.calm(p)): N => {
     const rp = bands > 2 ? this.ripple(p).mul(this.ripples) : 0; let s: N = vec2(0)

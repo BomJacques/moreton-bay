@@ -1,12 +1,13 @@
 // Packs the finished build as a Windows program with Electron, and zips it. Run by `npm run app`.
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, openSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { packager } from '@electron/packager'
 import { packs } from './packs.mjs'
 if (!existsSync('dist/index.html')) throw new Error('Run `npm run build` first.')
 // Windows will not replace a program that is running, so while the last build is open the new one goes beside it.
-let out = resolve('release'); try { rmSync(join(out, 'Moreton Bay-win32-x64'), { recursive: true, force: true }) } catch { out = join(out, 'new'); console.log('The last build is open, so this one goes into release/new.') }
+// A running program cannot be written to, which is asked before anything is deleted: deleting first took away the files it did not hold open.
+let out = resolve('release'); try { const exe = join(out, 'Moreton Bay-win32-x64', 'Moreton Bay.exe'); if (existsSync(exe)) closeSync(openSync(exe, 'r+')) } catch { out = join(out, 'new'); console.log('The last build is open, so this one goes into release/new.') }
 const from = join(out, 'source'), zip = join(out, 'moreton-bay-windows.zip'), own = JSON.parse(readFileSync('package.json', 'utf8'))
 for (const old of [from, zip, join(out, 'Moreton Bay-win32-x64')]) rmSync(old, { recursive: true, force: true }); mkdirSync(from, { recursive: true })
 cpSync('dist', join(from, 'bay'), { recursive: true }); for (const f of ['main.cjs', 'update.cjs']) copyFileSync(`electron/${f}`, join(from, f))

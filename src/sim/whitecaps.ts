@@ -4,7 +4,7 @@ export const whiteShare = (U: number) => Math.min(3.84e-6 * Math.max(U, 0) ** 3.
 /** Share of the white water that is a crest falling over now; the rest is foam it left behind (estimated: a crest breaks for about a second, its foam shows for three or four). */
 export const BREAKING = 0.32
 /** How much more white the bay shows than that open-ocean law in a strong wind: its waves are young, short and steep, so more of them are breaking at any moment. Estimated, and set against one report: about 25 knots from the south on 1 January 2027, with the bay "full of white caps". */
-export const YOUNG = (U: number) => 1 + 2.2 * Math.min(Math.max((U - 5) / 6, 0), 1)
+export const YOUNG = (U: number) => 1 + 4.5 * Math.min(Math.max((U - 5) / 6, 0), 1)
 /** How many spreads above the average a bell curve must be for only this share of it to lie beyond (Abramowitz and Stegun 26.2.23, good to 0.0005). */
 export function beyond(share: number): number { const p = Math.min(Math.max(share, 1e-9), 0.5), t = Math.sqrt(-2 * Math.log(p)); return t - (2.515517 + 0.802853 * t + 0.010328 * t * t) / (1 + 1.432788 * t + 0.189269 * t * t + 0.001308 * t ** 3) }
 /** How hard the surface must be squeezed together before it breaks, for waves whose slope has this spread, so that the measured share of the sea is white. */
